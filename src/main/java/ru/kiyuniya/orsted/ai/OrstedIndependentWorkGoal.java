@@ -85,13 +85,11 @@ public final class OrstedIndependentWorkGoal extends Goal {
             if (quietZone) orsted.setPlayerLikeRunning(false);
         }
 
-        // Проверяем реальные рецепты Minecraft на собственном хранилище, не открывая меню игрока.
+        // Используем настоящие рецепты мира на собственном хранилище.
         if (localTicks % 100 == 0 && OrstedCraftingSystem.craftOne(orsted, level)) {
             busy = true;
             return;
         }
-        // Резервный безопасный набор простых заготовок, если модпак меняет рецепты.
-        if (localTicks % 40 == 0) craftBasicMaterials();
 
         if (targetItem != null && !targetItem.isAlive()) targetItem = null;
         if (targetBlock != null && !isStillValidResource(level, targetBlock)) {
@@ -260,6 +258,9 @@ public final class OrstedIndependentWorkGoal extends Goal {
     }
 
     private BlockPos findUsefulContainer(ServerLevel level) {
+        if (!ru.kiyuniya.orsted.data.OrstedConfig.ALLOW_AUTONOMOUS_CONTAINER_ACCESS.get()) {
+            return null;
+        }
         if (orsted.getFoodLevel() > 12
                 && countItem(orsted.getInventory(), Items.COBBLESTONE) >= 24
                 && countItem(orsted.getInventory(), Items.OAK_PLANKS) >= 16) {
@@ -424,62 +425,6 @@ public final class OrstedIndependentWorkGoal extends Goal {
         ItemStack main = orsted.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND);
         return main.getItem() instanceof PickaxeItem && main.getDestroySpeed(
                 net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()) > 1.0F;
-    }
-
-    private void craftBasicMaterials() {
-        ItemStackHandler storage = orsted.getInventory();
-
-        // 1 log -> 4 planks. Never consume an ingredient unless there is room for the output.
-        if (countTag(storage, ItemTags.LOGS) > 0 && countItem(storage, Items.OAK_PLANKS) < 40
-                && orsted.canStoreItem(new ItemStack(Items.OAK_PLANKS, 4))) {
-            for (int slot = 0; slot < storage.getSlots(); slot++) {
-                if (storage.getStackInSlot(slot).is(ItemTags.LOGS)) {
-                    ItemStack ingredient = storage.extractItem(slot, 1, false);
-                    if (!ingredient.isEmpty() && orsted.storeItemFromWork(new ItemStack(Items.OAK_PLANKS, 4))) {
-                        busy = true;
-                        orsted.setReactionFromAwareness(OrstedReaction.THINKING, 18);
-                        return;
-                    }
-                    if (!ingredient.isEmpty()) storage.insertItem(slot, ingredient, false);
-                }
-            }
-        }
-
-        // 2 planks -> 4 sticks.
-        if (countItem(storage, Items.OAK_PLANKS) >= 2 && countItem(storage, Items.STICK) < 24
-                && orsted.canStoreItem(new ItemStack(Items.STICK, 4))) {
-            for (int slot = 0; slot < storage.getSlots(); slot++) {
-                ItemStack planks = storage.getStackInSlot(slot);
-                if (planks.is(Items.OAK_PLANKS) && planks.getCount() >= 2) {
-                    ItemStack ingredients = storage.extractItem(slot, 2, false);
-                    if (!ingredients.isEmpty() && orsted.storeItemFromWork(new ItemStack(Items.STICK, 4))) {
-                        busy = true;
-                        orsted.setReactionFromAwareness(OrstedReaction.THINKING, 18);
-                        return;
-                    }
-                    if (!ingredients.isEmpty()) storage.insertItem(slot, ingredients, false);
-                }
-            }
-        }
-
-        // 4 planks -> crafting table.
-        if (countItem(storage, Items.OAK_PLANKS) >= 4
-                && countItem(storage, Items.CRAFTING_TABLE) == 0
-                && orsted.canStoreItem(new ItemStack(Items.CRAFTING_TABLE))) {
-            for (int slot = 0; slot < storage.getSlots(); slot++) {
-                ItemStack planks = storage.getStackInSlot(slot);
-                if (planks.is(Items.OAK_PLANKS) && planks.getCount() >= 4) {
-                    ItemStack ingredients = storage.extractItem(slot, 4, false);
-                    if (!ingredients.isEmpty() && orsted.storeItemFromWork(new ItemStack(Items.CRAFTING_TABLE))) {
-                        busy = true;
-                        orsted.setReactionFromAwareness(OrstedReaction.THINKING, 18);
-                        return;
-                    }
-                    if (!ingredients.isEmpty()) storage.insertItem(slot, ingredients, false);
-                }
-            }
-        }
-        busy = false;
     }
 
     private int countItem(ItemStackHandler handler, net.minecraft.world.item.Item item) {
