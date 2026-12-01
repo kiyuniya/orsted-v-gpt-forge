@@ -128,6 +128,22 @@ public final class PlayerLikeBrainGoal extends Goal {
             return;
         }
 
+        // После грубого обращения Орстед временно прекращает общение и отходит в безопасное место.
+        // Дружелюбные сигналы владельца обрабатывает OrstedSocialBrain; после примирения
+        // обычное сопровождение и автономные задачи автоматически возобновляются.
+        if (orsted.getSocialBrain().shouldAvoidOwner()) {
+            cancelCurrentTask();
+            handleOwnerDispleasure(owner);
+            return;
+        }
+
+        // Окружающая среда может временно забрать управление, например для посадки
+        // в лодку или спасения из опасного блока. Это происходит после проверки угроз владельцу.
+        if (orsted.getEnvironmentBrain().tickOwnerEnvironment(owner)) {
+            cancelCurrentTask();
+            return;
+        }
+
         boolean ownerUsingInterface = owner.containerMenu != owner.inventoryMenu;
         boolean ownerBusy = ownerUsingInterface || owner.isUsingItem()
                 || owner.isSleeping() || owner.isFallFlying() || owner.isPassenger();
@@ -183,6 +199,34 @@ public final class PlayerLikeBrainGoal extends Goal {
             lookAtOwnerIfFree(owner);
             updateIdleGaze(owner);
         }
+    }
+
+    private void handleOwnerDispleasure(Player owner) {
+        orsted.setPlayerLikeCrouching(false);
+        orsted.setPlayerLikeRunning(false);
+        orsted.setReactionFromAwareness(OrstedReaction.SAD, 24);
+
+        BlockPos home = orsted.getSavedBedPosition();
+        if (home != null && orsted.distanceToSqr(Vec3.atCenterOf(home)) > 16.0D) {
+            if (orsted.getNavigation().isDone() || repathTicks-- <= 0) {
+                orsted.getNavigation().moveTo(home.getX() + 0.5D, home.getY(), home.getZ() + 0.5D, 1.0D);
+                repathTicks = 30;
+            }
+            return;
+        }
+
+        Vec3 away = orsted.position().subtract(owner.position());
+        away = new Vec3(away.x, 0.0D, away.z);
+        if (away.lengthSqr() < 0.01D) away = new Vec3(1.0D, 0.0D, 0.0D);
+        Vec3 retreat = owner.position().add(away.normalize().scale(7.0D));
+        if (orsted.distanceToSqr(retreat) > 4.0D
+                && (orsted.getNavigation().isDone() || repathTicks-- <= 0)) {
+            orsted.getNavigation().moveTo(retreat.x, retreat.y, retreat.z, 1.0D);
+            repathTicks = 35;
+        } else if (orsted.distanceToSqr(retreat) <= 4.0D) {
+            orsted.getNavigation().stop();
+        }
+        orsted.getLookControl().setLookAt(owner, 20.0F, 20.0F);
     }
 
     private boolean synchronizeVehicle(Player owner) {
