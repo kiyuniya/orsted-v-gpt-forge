@@ -113,9 +113,10 @@ public final class PlayerLikeBrainGoal extends Goal {
         boolean ownerAfk = ownerStillTicks >= 20 * 7;
 
         boolean mimicCrouch = owner.isCrouching() && distanceSqr <= 144.0D;
+        boolean socialCrouch = orsted.getSocialBrain().wantsCrouchEcho();
         boolean afkCrouch = ownerAfk && distanceSqr <= 9.0D;
         boolean stealthCrouch = stealthZone;
-        orsted.setPlayerLikeCrouching(mimicCrouch || afkCrouch || stealthCrouch);
+        orsted.setPlayerLikeCrouching(mimicCrouch || socialCrouch || afkCrouch || stealthCrouch);
 
         // Если владелец получил урон, любое мирное занятие отменяется.
         // Орстед не нападает и не достаёт атакующие предметы: он возвращается,
