@@ -189,6 +189,8 @@ public final class OrstedSocialBrain {
                     || signal == Signal.ORSTED_PATTED) {
                 apologyProgress++;
             } else if (signal == Signal.ITEM_GIFT) {
+                apologyProgress += 3;
+            } else if (signal == Signal.FOOD_FINISHED) {
                 apologyProgress += 2;
             }
             if (apologyProgress >= 3) {
