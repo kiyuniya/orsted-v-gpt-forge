@@ -915,8 +915,9 @@ public class OrstedEntity extends TamableAnimal {
             ItemStack stack = owner.getInventory().items.get(slot);
             if (stack.isEmpty()) continue;
             ItemStack remainder = insertIntoContainer(container, stack.copy());
+            // Не помещённый остаток остаётся в инвентаре игрока и будет обработан
+            // обычной логикой смерти Minecraft — повторно на землю его не выбрасываем.
             owner.getInventory().setItem(slot, remainder);
-            if (!remainder.isEmpty()) net.minecraft.world.level.block.Block.popResource(level(), dropPosition, remainder);
         }
 
         for (int slot = 0; slot < owner.getInventory().armor.size(); slot++) {
@@ -924,7 +925,6 @@ public class OrstedEntity extends TamableAnimal {
             if (stack.isEmpty()) continue;
             ItemStack remainder = insertIntoContainer(container, stack.copy());
             owner.getInventory().armor.set(slot, remainder);
-            if (!remainder.isEmpty()) net.minecraft.world.level.block.Block.popResource(level(), dropPosition, remainder);
         }
 
         for (int slot = 0; slot < owner.getInventory().offhand.size(); slot++) {
@@ -932,7 +932,6 @@ public class OrstedEntity extends TamableAnimal {
             if (stack.isEmpty()) continue;
             ItemStack remainder = insertIntoContainer(container, stack.copy());
             owner.getInventory().offhand.set(slot, remainder);
-            if (!remainder.isEmpty()) net.minecraft.world.level.block.Block.popResource(level(), dropPosition, remainder);
         }
     }
 
@@ -941,8 +940,8 @@ public class OrstedEntity extends TamableAnimal {
             ItemStack stack = inventory.getStackInSlot(slot);
             if (stack.isEmpty()) continue;
             ItemStack remainder = insertIntoContainer(container, stack.copy());
+            // Если контейнер заполнен, остаток сохраняется в слоте самого Орстеда.
             inventory.setStackInSlot(slot, remainder);
-            if (!remainder.isEmpty()) net.minecraft.world.level.block.Block.popResource(level(), dropPosition, remainder);
         }
     }
 
