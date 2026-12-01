@@ -196,6 +196,57 @@ public final class OrstedEnvironmentBrain {
         return false;
     }
 
+    /** Игрок указывает на блок: система оценивает и объект, и контекст действия. */
+    public void onOwnerFocusBlock(Player owner, BlockPos position) {
+        if (owner == null || owner != orsted.getOwner() || position == null
+                || !orsted.level().hasChunkAt(position)) return;
+        BlockState state = orsted.level().getBlockState(position);
+        if (state.is(Blocks.CRAFTING_TABLE) || state.is(Blocks.FURNACE)
+                || state.is(Blocks.BLAST_FURNACE) || state.is(Blocks.SMOKER)) {
+            reactAt(OrstedReaction.THINKING, position, 30);
+        } else if (state.hasBlockEntity()) {
+            reactAt(OrstedReaction.CURIOUS, position, 26);
+        } else if (state.is(Blocks.WATER) || state.is(Blocks.ICE)
+                || state.is(Blocks.PACKED_ICE) || state.is(Blocks.BLUE_ICE)) {
+            reactAt(OrstedReaction.INTERESTED, position, 32);
+        } else if (state.is(BlockTags.FLOWERS) || state.is(BlockTags.LOGS)
+                || state.is(BlockTags.LEAVES)) {
+            reactAt(OrstedReaction.CURIOUS, position, 22);
+        } else if (isHazardBlock(state) || state.is(Blocks.LAVA)) {
+            reactAt(OrstedReaction.ALERT, position, 34);
+        }
+    }
+
+    /** Игрок взаимодействует с существом: Орстед учитывает тип существа и факт приручения. */
+    public void onOwnerInteractEntity(Player owner, Entity target) {
+        if (owner == null || owner != orsted.getOwner() || target == null) return;
+        if (target instanceof TamableAnimal pet && pet.isTame()) {
+            boolean sameOwner = pet.getOwnerUUID() != null
+                    && pet.getOwnerUUID().equals(owner.getUUID());
+            reactAt(sameOwner ? OrstedReaction.HAPPY : OrstedReaction.CURIOUS,
+                    target.blockPosition(), 26);
+        } else if (target instanceof Animal animal) {
+            reactAt(animal.isBaby() ? OrstedReaction.HAPPY : OrstedReaction.INTERESTED,
+                    target.blockPosition(), 26);
+        } else if (target instanceof Villager) {
+            reactAt(OrstedReaction.GREETING, target.blockPosition(), 26);
+        } else if (target instanceof Monster) {
+            reactAt(OrstedReaction.ALERT, target.blockPosition(), 30);
+        } else if (target instanceof Player) {
+            reactAt(OrstedReaction.CURIOUS, target.blockPosition(), 22);
+        }
+    }
+
+    /** Установка/разрушение блока владельцем меняет локальный контекст. */
+    public void onOwnerWorldAction(Player owner, BlockPos position, boolean placed) {
+        if (owner == null || owner != orsted.getOwner() || position == null) return;
+        if (placed) {
+            reactAt(OrstedReaction.INTERESTED, position, 24);
+        } else {
+            reactAt(OrstedReaction.THINKING, position, 24);
+        }
+    }
+
     /** Редкое сенсорное сканирование окружающего мира; не управляет навигацией. */
     public void tick() {
         if (orsted.level().isClientSide || !orsted.isAlive()) return;
