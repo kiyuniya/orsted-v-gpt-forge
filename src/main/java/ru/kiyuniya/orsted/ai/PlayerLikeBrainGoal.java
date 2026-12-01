@@ -1,27 +1,40 @@
 package ru.kiyuniya.orsted.ai;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import ru.kiyuniya.orsted.ai.OrstedContext;
-import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.items.ItemStackHandler;
+import ru.kiyuniya.orsted.data.OrstedWorldMemory;
 import ru.kiyuniya.orsted.entity.OrstedEntity;
 import ru.kiyuniya.orsted.entity.OrstedMode;
+import ru.kiyuniya.orsted.entity.OrstedReaction;
+import ru.kiyuniya.orsted.ai.OrstedIndependentWorkGoal;
 
 import java.util.EnumSet;
 
 /**
- * Единый контроллер поведения «второго игрока».
+ * Единый планировщик Орстеда.
  *
- * Не использует FollowOwnerGoal, RandomStrollGoal или AvoidEntityGoal:
- * каждый тик анализирует направление взгляда/движение владельца, выбирает позицию
- * в строю, переключает приседание и бег, планирует прыжки и регулирует дистанцию.
+ * Приоритеты строго упорядочены:
+ * 1. Не застрять в чужом интерфейсе/транспорте и сохранить безопасную позу.
+ * 2. Реагировать на угрозу владельцу и возвращаться к нему.
+ * 3. Следовать за перемещающимся владельцем.
+ * 4. В активном режиме выполнять короткие автономные задачи, пока владелец спокоен.
+ * 5. В пассивном режиме только сопровождать и наблюдать.
+ *
+ * Это устраняет конфликт двух Goal с одинаковыми MOVE/LOOK/JUMP-флагами:
+ * добыча и следование больше не конкурируют за один Navigation.
  */
 public final class PlayerLikeBrainGoal extends Goal {
     private final OrstedEntity orsted;
+    private final OrstedIndependentWorkGoal workPlanner;
+
     private Vec3 lastOwnerPosition;
     private Vec3 lastDestination;
     private float lastOwnerYaw;
@@ -30,23 +43,25 @@ public final class PlayerLikeBrainGoal extends Goal {
     private int repathTicks;
     private int idleLookTicks;
     private int jumpCooldown;
-    private boolean ownerWasCrouching;
-    private int sculkScanCooldown;
+    private int bridgeCooldown;
+    private int workStartDelay;
+    private boolean workStarted;
     private boolean stealthZone;
 
     public PlayerLikeBrainGoal(OrstedEntity orsted) {
         this.orsted = orsted;
+        this.workPlanner = new OrstedIndependentWorkGoal(orsted);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
     }
 
     @Override
     public boolean canUse() {
-        return orsted.getMode() != OrstedMode.AUTONOMOUS;
+        return orsted.isTame();
     }
 
     @Override
     public boolean canContinueToUse() {
-        return orsted.getMode() != OrstedMode.AUTONOMOUS;
+        return orsted.isAlive() && orsted.isTame();
     }
 
     @Override
@@ -55,68 +70,189 @@ public final class PlayerLikeBrainGoal extends Goal {
         lastDestination = null;
         ownerStillTicks = 0;
         repathTicks = 0;
+        workStartDelay = 0;
+        cancelCurrentTask();
     }
 
     @Override
     public void tick() {
+        if (orsted.level().isClientSide) return;
+
         if (orsted.getActivityInterruptTicks() > 0) {
+            cancelCurrentTask();
             orsted.getNavigation().stop();
             orsted.setPlayerLikeRunning(false);
             return;
         }
-        if (sculkScanCooldown <= 0) {
-            stealthZone = OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition());
-            sculkScanCooldown = 20;
-        } else {
-            sculkScanCooldown--;
-        }
-        if (orsted.getMode() == OrstedMode.AUTONOMOUS) {
-            orsted.getNavigation().stop();
-            orsted.setPlayerLikeRunning(false);
-            return;
-        }
+
         if (jumpCooldown > 0) jumpCooldown--;
+        if (bridgeCooldown > 0) bridgeCooldown--;
+
+        if (orsted.tickCount % 20 == 0) {
+            stealthZone = OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition());
+        }
+
         LivingEntity ownerEntity = orsted.getOwner();
-        if (!(ownerEntity instanceof Player owner) || !owner.isAlive() || owner.level() != orsted.level()) {
+        if (!(ownerEntity instanceof Player owner) || !owner.isAlive()
+                || owner.level() != orsted.level()) {
+            cancelCurrentTask();
             handleUnownedIdle();
             return;
         }
 
-        double distanceSqr = orsted.distanceToSqr(owner);
-        boolean ownerMovedOrLooked = updateOwnerActivity(owner);
-        boolean ownerAfk = ownerStillTicks >= 20 * 7;
-        boolean nearEnoughToMirror = distanceSqr <= 100.0D;
-
-        // Поза повторяет shift владельца. В AFK Орстед сам устраивается рядом.
-        boolean mimicShift = owner.isCrouching() && nearEnoughToMirror;
-        boolean afkShift = ownerAfk && distanceSqr <= 9.0D;
-        boolean manualStay = orsted.isManualStayRequested();
-        boolean stealthShift = stealthZone;
-        orsted.setPlayerLikeCrouching(mimicShift || afkShift || manualStay || stealthShift);
-        ownerWasCrouching = owner.isCrouching();
-
-        // Ручной режим ожидания — это действительно остановка, а не просто поза shift.
-        if (manualStay) {
-            orsted.getNavigation().stop();
-            orsted.setPlayerLikeRunning(false);
-            lookAtOwnerIfFree(owner, 30.0F, 35.0F);
+        // Ванильные сущности-транспорт и модовые стулья, использующие passenger API.
+        if (synchronizeVehicle(owner)) {
+            cancelCurrentTask();
             return;
         }
 
         Vec3 ownerMotion = owner.getDeltaMovement();
-        double ownerSpeed = Math.sqrt(ownerMotion.x * ownerMotion.x + ownerMotion.z * ownerMotion.z);
-        boolean ownerRunning = owner.isSprinting() && ownerSpeed > 0.025D;
-        boolean needsToCatchUp = distanceSqr > 12.25D;
-        boolean imitateRun = ownerRunning && (needsToCatchUp || distanceSqr > 6.25D);
-        orsted.setPlayerLikeRunning(imitateRun && !stealthShift);
+        double ownerSpeed = ownerMotion.horizontalDistance();
+        double distanceSqr = orsted.distanceToSqr(owner);
+        boolean ownerMovedOrLooked = updateOwnerActivity(owner);
+        boolean ownerAfk = ownerStillTicks >= 20 * 7;
 
-        // Выбираем позицию за плечом владельца, а не просто координаты его ног.
-        // При движении ориентируемся по фактическому перемещению игрока, а не по камере:
-        // это предотвращает рывки, когда владелец оглядывается, продолжая идти вперёд.
-        Vec3 forward;
-        if (ownerSpeed > 0.018D) {
-            forward = new Vec3(ownerMotion.x, 0.0D, ownerMotion.z);
+        boolean mimicCrouch = owner.isCrouching() && distanceSqr <= 144.0D;
+        boolean afkCrouch = ownerAfk && distanceSqr <= 9.0D;
+        boolean stealthCrouch = stealthZone;
+        orsted.setPlayerLikeCrouching(mimicCrouch || afkCrouch || stealthCrouch);
+
+        // Если владелец получил урон, любое мирное занятие отменяется.
+        // Орстед не нападает и не достаёт атакующие предметы: он возвращается,
+        // держится рядом, перекрывает опасное направление и помогает отступить.
+        LivingEntity recentAttacker = findNearbyThreat(owner);
+        if (recentAttacker != null) {
+            cancelCurrentTask();
+            handleOwnerThreat(owner, recentAttacker, ownerMotion, distanceSqr);
+            return;
+        }
+
+        boolean ownerUsingInterface = owner.containerMenu != owner.inventoryMenu;
+        boolean ownerBusy = ownerUsingInterface || owner.isUsingItem()
+                || owner.isSleeping() || owner.isFallFlying() || owner.isPassenger();
+
+        // Активные задачи уступают сопровождению при движении владельца или большой дистанции.
+        boolean ownerMoving = ownerSpeed > 0.012D || ownerMovedOrLooked;
+        boolean mustFollow = distanceSqr > 36.0D
+                || (ownerMoving && distanceSqr > 7.0D)
+                || ownerBusy;
+
+        if (mustFollow) {
+            cancelCurrentTask();
+            followOwner(owner, ownerMotion, distanceSqr);
+            return;
+        }
+
+        // Пассивный режим не добывает, не крафтит, не собирает ресурсы и не строит.
+        if (orsted.getMode() == OrstedMode.PASSIVE) {
+            cancelCurrentTask();
+            followOwner(owner, ownerMotion, distanceSqr);
+            return;
+        }
+
+        // В активном режиме работа начинается только рядом с неподвижным владельцем.
+        // Если игрок снова двинулся, планировщик сразу отдаёт ему приоритет.
+        if (!workStarted && workStartDelay > 0) workStartDelay--;
+        if (!workStarted && workStartDelay <= 0 && distanceSqr <= 100.0D && !ownerMoving) {
+            workPlanner.start();
+            workStarted = true;
+        }
+
+        if (workStarted) {
+            workPlanner.tick();
+            if (workPlanner.isBusy()) {
+                if (orsted.isPlayerLikeRunning() && stealthZone) {
+                    orsted.setPlayerLikeRunning(false);
+                }
+                return;
+            }
+
+            // Если работ нет, Орстед возвращается к владельцу и осматривается,
+            // но не начинает бесконечно пересоздавать ту же задачу каждый тик.
+            workPlanner.stop();
+            workStarted = false;
+            workStartDelay = 35;
+        }
+
+        if (distanceSqr > 5.0D) {
+            followOwner(owner, ownerMotion, distanceSqr);
         } else {
+            orsted.getNavigation().stop();
+            orsted.setPlayerLikeRunning(false);
+            lookAtOwnerIfFree(owner);
+            updateIdleGaze(owner);
+        }
+    }
+
+    private boolean synchronizeVehicle(Player owner) {
+        Entity ownerVehicle = owner.getVehicle();
+
+        if (ownerVehicle != null && !orsted.isPassenger()) {
+            if (orsted.startRiding(ownerVehicle)) {
+                orsted.setPlayerLikeRunning(false);
+                orsted.setPlayerLikeCrouching(false);
+                return true;
+            }
+        }
+
+        if (orsted.isPassenger()) {
+            if (ownerVehicle == orsted.getVehicle()) {
+                orsted.setPlayerLikeRunning(false);
+                return true;
+            }
+            if (ownerVehicle == null) {
+                orsted.stopRiding();
+            } else if (orsted.getVehicle() != ownerVehicle && orsted.startRiding(ownerVehicle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private LivingEntity findNearbyThreat(Player owner) {
+        LivingEntity attacker = owner.getLastHurtByMob();
+        if (attacker == null || !attacker.isAlive() || attacker.level() != owner.level()) return null;
+        if (owner.distanceToSqr(attacker) > 18.0D * 18.0D) return null;
+        if (attacker instanceof Player player && (player.isCreative() || player.isSpectator())) return null;
+        return attacker;
+    }
+
+    private void handleOwnerThreat(Player owner, LivingEntity attacker, Vec3 ownerMotion, double distanceSqr) {
+        orsted.setReactionFromAwareness(OrstedReaction.ALERT, 26);
+        orsted.getLookControl().setLookAt(attacker, 25.0F, 25.0F);
+
+        // Если игрок отступает, Орстед бежит за ним, а не к атакующей цели.
+        Vec3 horizontalMotion = new Vec3(ownerMotion.x, 0.0D, ownerMotion.z);
+        boolean ownerRetreating = horizontalMotion.lengthSqr() > 0.0004D;
+        Vec3 destination;
+
+        if (ownerRetreating) {
+            Vec3 retreatDirection = horizontalMotion.normalize();
+            destination = owner.position().subtract(retreatDirection.scale(1.55D));
+        } else {
+            // Если владелец стоит, выбираем точку рядом с ним, не устремляясь на противника.
+            Vec3 awayFromThreat = owner.position().subtract(attacker.position());
+            awayFromThreat = new Vec3(awayFromThreat.x, 0.0D, awayFromThreat.z);
+            if (awayFromThreat.lengthSqr() < 0.001D) {
+                awayFromThreat = new Vec3(0.0D, 0.0D, 1.0D);
+            }
+            destination = owner.position().add(awayFromThreat.normalize().scale(1.25D));
+        }
+
+        orsted.setPlayerLikeRunning(distanceSqr > 4.0D || ownerRetreating);
+        if (distanceSqr > 4.0D || orsted.getNavigation().isDone()) {
+            orsted.getNavigation().moveTo(destination.x, destination.y, destination.z, 1.65D);
+        }
+    }
+
+    private void followOwner(Player owner, Vec3 ownerMotion, double distanceSqr) {
+        boolean ownerRunning = owner.isSprinting() || ownerMotion.horizontalDistanceSqr() > 0.045D;
+        boolean catchUp = distanceSqr > 25.0D;
+        boolean run = catchUp || (ownerRunning && distanceSqr > 5.0D);
+        orsted.setPlayerLikeRunning(run && !stealthZone && !owner.isCrouching());
+
+        Vec3 forward = new Vec3(ownerMotion.x, 0.0D, ownerMotion.z);
+        if (forward.lengthSqr() < 0.0004D) {
             Vec3 look = owner.getViewVector(1.0F);
             forward = new Vec3(look.x, 0.0D, look.z);
         }
@@ -125,55 +261,120 @@ public final class PlayerLikeBrainGoal extends Goal {
         } else {
             forward = forward.normalize();
         }
+
         Vec3 side = new Vec3(-forward.z, 0.0D, forward.x);
         double sideSign = (orsted.getUUID().getLeastSignificantBits() & 1L) == 0L ? 1.0D : -1.0D;
-        double followDistance = ownerRunning ? 2.75D : (owner.isCrouching() ? 1.15D : 1.9D);
+        double followDistance = ownerRunning ? 2.45D : (owner.isCrouching() ? 1.1D : 1.65D);
         Vec3 destination = owner.position()
                 .subtract(forward.scale(followDistance))
-                .add(side.scale(0.48D * sideSign));
+                .add(side.scale(0.38D * sideSign));
 
-        boolean ownerStationary = ownerSpeed < 0.012D && !ownerMovedOrLooked;
-        if (ownerStationary && distanceSqr < 16.0D) {
-            // В простое не топчется вокруг игрока: занимает место рядом и смотрит на него.
+        if (distanceSqr <= 4.0D && ownerMotion.horizontalDistanceSqr() < 0.001D) {
             orsted.getNavigation().stop();
             orsted.setPlayerLikeRunning(false);
-            if (distanceSqr > 4.0D) {
-                moveTo(owner.position().add(side.scale(1.1D * sideSign)), 0.85D);
-            } else {
-                orsted.getLookControl().setLookAt(owner, 30.0F, 35.0F);
-                updateIdleGaze(owner);
-            }
+            lookAtOwnerIfFree(owner);
+            updateIdleGaze(owner);
             return;
         }
 
-        if (distanceSqr <= 5.0D) {
-            orsted.getNavigation().stop();
-            orsted.getLookControl().setLookAt(owner, 30.0F, 35.0F);
-        } else {
-            double speed = imitateRun ? 1.42D : (ownerSpeed > 0.035D ? 1.18D : 1.0D);
-            if (orsted.isPlayerLikeCrouching()) speed = Math.min(speed, 0.72D);
-            repathTicks--;
-            if (repathTicks <= 0 || lastDestination == null
-                    || destination.distanceToSqr(lastDestination) > 1.0D
-                    || orsted.getNavigation().isDone()) {
-                moveTo(destination, speed);
-                lastDestination = destination;
-                repathTicks = 8;
-            }
+        double speed = run ? (distanceSqr > 100.0D ? 1.95D : 1.72D)
+                : (ownerMotion.horizontalDistanceSqr() > 0.015D ? 1.25D : 1.12D);
+        if (orsted.isPlayerLikeCrouching()) speed = 0.62D;
 
-            lookAtOwnerIfFree(owner, 25.0F, 30.0F);
-            updatePlayerLikeJump(owner, ownerMotion);
+        repathTicks--;
+        if (repathTicks <= 0 || lastDestination == null
+                || destination.distanceToSqr(lastDestination) > 0.8D
+                || orsted.getNavigation().isDone()) {
+            orsted.getNavigation().moveTo(destination.x, destination.y, destination.z, speed);
+            lastDestination = destination;
+            repathTicks = 5;
         }
 
-        // Вращение корпуса следует за направлением собственного движения, как у игрока.
-        Vec3 motion = orsted.getDeltaMovement();
-        if (motion.horizontalDistanceSqr() > 0.0025D) {
-            float yaw = (float) (Math.atan2(-motion.x, motion.z) * (180.0D / Math.PI));
-            orsted.setYRot(rotlerp(orsted.getYRot(), yaw, 18.0F));
+        lookAtOwnerIfFree(owner);
+        updatePlayerLikeJump(owner, ownerMotion, destination);
+
+        Vec3 movement = orsted.getDeltaMovement();
+        if (movement.horizontalDistanceSqr() > 0.0025D) {
+            float yaw = (float) (Math.atan2(-movement.x, movement.z) * (180.0D / Math.PI));
+            orsted.setYRot(rotlerp(orsted.getYRot(), yaw, 22.0F));
             orsted.setYBodyRot(orsted.getYRot());
-        } else if (distanceSqr < 9.0D) {
-            orsted.setYBodyRot(rotlerp(orsted.getYRot(), owner.getYRot(), 8.0F));
         }
+
+        // Если путь упёрся в краткий разрыв, активный Орстед может поставить
+        // один безопасный блок-мост из собственного запаса.
+        if (orsted.getMode().isActive() && run
+                && (orsted.horizontalCollision || orsted.getNavigation().isDone())
+                && distanceSqr > 16.0D && bridgeCooldown <= 0) {
+            tryBuildShortBridge(destination);
+        }
+    }
+
+    private void tryBuildShortBridge(Vec3 destination) {
+        if (!(orsted.level() instanceof ServerLevel level)) return;
+        Vec3 direction = destination.subtract(orsted.position());
+        direction = new Vec3(direction.x, 0.0D, direction.z);
+        if (direction.lengthSqr() < 0.01D) return;
+        direction = direction.normalize();
+
+        BlockPos nextFeet = BlockPos.containing(
+                orsted.getX() + direction.x * 1.25D,
+                orsted.getY(),
+                orsted.getZ() + direction.z * 1.25D);
+        BlockPos bridgePos = nextFeet.below();
+
+        if (!level.hasChunkAt(bridgePos) || !level.getBlockState(nextFeet).getCollisionShape(level, nextFeet).isEmpty()) {
+            return;
+        }
+        if (!OrstedWorldMemory.isSafeToBuild(level, bridgePos)) return;
+
+        // Не строит над лавой, огнём и жидкостями; не создаёт платформу над бездонным провалом.
+        if (!level.getBlockState(bridgePos).getFluidState().isEmpty()) return;
+        boolean landingBelow = false;
+        for (int depth = 1; depth <= 3; depth++) {
+            BlockPos below = bridgePos.below(depth);
+            if (!level.hasChunkAt(below)) return;
+            BlockState belowState = level.getBlockState(below);
+            if (belowState.is(Blocks.LAVA) || belowState.is(Blocks.FIRE)
+                    || belowState.is(Blocks.SOUL_FIRE)) return;
+            if (belowState.blocksMotion()) {
+                landingBelow = true;
+                break;
+            }
+        }
+        if (!landingBelow) return;
+
+        ItemStackHandler storage = orsted.getInventory();
+        int slot = findBuildingBlockSlot(storage);
+        if (slot < 0) return;
+
+        var blockItem = (net.minecraft.world.item.BlockItem) storage.getStackInSlot(slot).getItem();
+        BlockState placedState = blockItem.getBlock().defaultBlockState();
+        if (!placedState.blocksMotion() || placedState.hasBlockEntity()) return;
+
+        var one = storage.extractItem(slot, 1, false);
+        if (one.isEmpty()) return;
+        if (level.setBlock(bridgePos, placedState, 3)) {
+            bridgeCooldown = 30;
+            orsted.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+            orsted.setReactionFromAwareness(OrstedReaction.INTERESTED, 18);
+        } else {
+            storage.insertItem(slot, one, false);
+        }
+    }
+
+    private int findBuildingBlockSlot(ItemStackHandler storage) {
+        for (int slot = 0; slot < storage.getSlots(); slot++) {
+            var stack = storage.getStackInSlot(slot);
+            if (stack.isEmpty() || !(stack.getItem() instanceof net.minecraft.world.item.BlockItem)) continue;
+            var state = ((net.minecraft.world.item.BlockItem) stack.getItem()).getBlock().defaultBlockState();
+            if (state.blocksMotion() && !state.hasBlockEntity()
+                    && !stack.is(net.minecraft.world.item.Items.CHEST)
+                    && !stack.is(net.minecraft.world.item.Items.BARREL)
+                    && !stack.is(net.minecraft.world.item.Items.CRAFTING_TABLE)) {
+                return slot;
+            }
+        }
+        return -1;
     }
 
     private boolean updateOwnerActivity(Player owner) {
@@ -185,9 +386,8 @@ public final class PlayerLikeBrainGoal extends Goal {
         }
 
         boolean moved = owner.position().distanceToSqr(lastOwnerPosition) > 0.0025D;
-        boolean looked = Math.abs(net.minecraft.util.Mth.wrapDegrees(owner.getYRot() - lastOwnerYaw)) > 1.5F
-                || Math.abs(owner.getXRot() - lastOwnerPitch) > 1.5F;
-
+        boolean looked = Math.abs(net.minecraft.util.Mth.wrapDegrees(owner.getYRot() - lastOwnerYaw)) > 2.0F
+                || Math.abs(owner.getXRot() - lastOwnerPitch) > 2.0F;
         if (moved || looked) {
             ownerStillTicks = 0;
             lastOwnerPosition = owner.position();
@@ -195,36 +395,32 @@ public final class PlayerLikeBrainGoal extends Goal {
             lastOwnerPitch = owner.getXRot();
             return true;
         }
-
         ownerStillTicks++;
         return false;
     }
 
-    private void updatePlayerLikeJump(Player owner, Vec3 ownerMotion) {
-        if (jumpCooldown > 0) return;
-        PathNavigation navigation = orsted.getNavigation();
-        Path path = navigation.getPath();
+    private void updatePlayerLikeJump(Player owner, Vec3 ownerMotion, Vec3 destination) {
+        if (jumpCooldown > 0 || !orsted.onGround()) return;
         boolean pathGoesUp = false;
+        var path = orsted.getNavigation().getPath();
         if (path != null && !path.isDone()) {
             BlockPos next = path.getNextNodePos();
             pathGoesUp = next.getY() > orsted.blockPosition().getY()
-                    && orsted.blockPosition().distSqr(next) <= 6.0D;
+                    && orsted.blockPosition().distSqr(next) <= 8.0D;
         }
-        boolean mirrorJump = ownerMotion.y > 0.18D && orsted.distanceToSqr(owner) < 36.0D;
+        boolean mirrorJump = ownerMotion.y > 0.16D && orsted.distanceToSqr(owner) < 49.0D;
         boolean obstacleAhead = orsted.horizontalCollision;
-        if (orsted.onGround() && (pathGoesUp || mirrorJump || obstacleAhead)) {
+        boolean sprintJump = owner.isSprinting()
+                && destination.distanceToSqr(orsted.position()) > 4.0D && obstacleAhead;
+        if (pathGoesUp || mirrorJump || obstacleAhead || sprintJump) {
             orsted.getJumpControl().jump();
-            jumpCooldown = 9;
+            jumpCooldown = owner.isSprinting() ? 6 : 9;
         }
     }
 
-    private void moveTo(Vec3 destination, double speed) {
-        orsted.getNavigation().moveTo(destination.x, destination.y, destination.z, speed);
-    }
-
-    private void lookAtOwnerIfFree(Player owner, float yawLimit, float pitchLimit) {
+    private void lookAtOwnerIfFree(Player owner) {
         if (!orsted.getAwareness().isActivelyObserving()) {
-            orsted.getLookControl().setLookAt(owner, yawLimit, pitchLimit);
+            orsted.getLookControl().setLookAt(owner, 25.0F, 30.0F);
         }
     }
 
@@ -232,12 +428,12 @@ public final class PlayerLikeBrainGoal extends Goal {
         if (orsted.getAwareness().isActivelyObserving()) return;
         idleLookTicks--;
         if (idleLookTicks <= 0) {
-            idleLookTicks = 35 + orsted.getRandom().nextInt(55);
-            if (orsted.getRandom().nextFloat() < 0.32F) {
-                float yaw = owner.getYRot() + (orsted.getRandom().nextFloat() - 0.5F) * 100.0F;
+            idleLookTicks = 65 + orsted.getRandom().nextInt(75);
+            if (orsted.getRandom().nextFloat() < 0.22F) {
+                float yaw = owner.getYRot() + (orsted.getRandom().nextFloat() - 0.5F) * 80.0F;
                 double radians = Math.toRadians(yaw);
-                Vec3 glance = owner.position().add(-Math.sin(radians) * 4.0D,
-                        1.3D, Math.cos(radians) * 4.0D);
+                Vec3 glance = owner.position().add(-Math.sin(radians) * 3.0D,
+                        1.25D, Math.cos(radians) * 3.0D);
                 orsted.getLookControl().setLookAt(glance.x, glance.y, glance.z);
             }
         }
@@ -250,23 +446,40 @@ public final class PlayerLikeBrainGoal extends Goal {
         if (orsted.getAwareness().isActivelyObserving()) return;
         idleLookTicks--;
         if (idleLookTicks <= 0) {
-            idleLookTicks = 30 + orsted.getRandom().nextInt(70);
-            float yaw = orsted.getYRot() + (orsted.getRandom().nextFloat() - 0.5F) * 100.0F;
-            orsted.getLookControl().setLookAt(orsted.getX() + Math.sin(Math.toRadians(yaw)) * 4.0D,
-                    orsted.getEyeY(), orsted.getZ() + Math.cos(Math.toRadians(yaw)) * 4.0D);
+            idleLookTicks = 45 + orsted.getRandom().nextInt(80);
+            float yaw = orsted.getYRot() + (orsted.getRandom().nextFloat() - 0.5F) * 80.0F;
+            orsted.getLookControl().setLookAt(
+                    orsted.getX() + Math.sin(Math.toRadians(yaw)) * 3.0D,
+                    orsted.getEyeY(),
+                    orsted.getZ() + Math.cos(Math.toRadians(yaw)) * 3.0D);
         }
+    }
+
+    public boolean isDoingWork() {
+        return workStarted && workPlanner.isBusy();
+    }
+
+    public void cancelCurrentTask() {
+        if (workStarted) workPlanner.stop();
+        workStarted = false;
+        lastDestination = null;
+    }
+
+    public void interruptCurrentTask(int ticks) {
+        cancelCurrentTask();
+        workPlanner.interruptForHit(ticks);
+    }
+
+    @Override
+    public void stop() {
+        cancelCurrentTask();
+        orsted.getNavigation().stop();
+        orsted.setPlayerLikeCrouching(false);
+        orsted.setPlayerLikeRunning(false);
     }
 
     private static float rotlerp(float current, float target, float amount) {
         float difference = net.minecraft.util.Mth.wrapDegrees(target - current);
         return current + net.minecraft.util.Mth.clamp(difference, -amount, amount);
-    }
-
-    @Override
-    public void stop() {
-        orsted.getNavigation().stop();
-        orsted.setPlayerLikeCrouching(false);
-        orsted.setPlayerLikeRunning(false);
-        lastDestination = null;
     }
 }
