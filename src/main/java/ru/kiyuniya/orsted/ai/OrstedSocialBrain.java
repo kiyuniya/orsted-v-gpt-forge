@@ -81,6 +81,7 @@ public final class OrstedSocialBrain {
     private int playfulAffinity = 20;
     private int cooperationAffinity = 20;
     private int quietTicks;
+    private long lastPatTick = -1L;
     private OwnerState ownerState = OwnerState.EXPLORING;
 
     public enum OwnerState {
@@ -232,6 +233,9 @@ public final class OrstedSocialBrain {
     }
 
     public void onOwnerPat() {
+        // Один ПКМ может породить Specific и Generic Forge-события в одном тике.
+        if (lastPatTick == orsted.tickCount) return;
+        lastPatTick = orsted.tickCount;
         onSignal(Signal.ORSTED_PATTED, 1.4D);
     }
 
