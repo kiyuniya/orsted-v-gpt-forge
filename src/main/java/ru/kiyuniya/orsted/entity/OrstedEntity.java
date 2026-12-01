@@ -19,6 +19,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -83,6 +84,7 @@ public class OrstedEntity extends TamableAnimal {
     private boolean ownerWasCrouching;
     private int respawnProtectionTicks;
     private int activityInterruptTicks;
+    private int restCheckCooldown;
     private boolean wasOnGround = true;
     private boolean playerLikeCrouching;
     private boolean playerLikeRunning;
@@ -429,6 +431,7 @@ public class OrstedEntity extends TamableAnimal {
         if (tickCount == 1 || tickCount % OrstedConfig.BED_SCAN_INTERVAL.get() == 0) {
             searchForBed();
         }
+        updateBedResting();
         if (respawnProtectionTicks > 0) {
             respawnProtectionTicks--;
             if (respawnProtectionTicks == 0) {
@@ -590,6 +593,40 @@ public class OrstedEntity extends TamableAnimal {
                 }
                 return;
             }
+        }
+    }
+
+    /** В ночное время Орстед самостоятельно ложится на известную кровать и просыпается при опасности. */
+    private void updateBedResting() {
+        if (restCheckCooldown > 0) {
+            restCheckCooldown--;
+            return;
+        }
+        restCheckCooldown = 20;
+
+        long time = level().getDayTime() % 24000L;
+        boolean night = time >= 13000L && time <= 23000L;
+        boolean bedValid = hasBedSpawn
+                && bedSpawnDimension.equals(level().dimension().location().toString())
+                && level().hasChunkAt(bedSpawnPos)
+                && level().getBlockState(bedSpawnPos).is(BlockTags.BEDS);
+        boolean dangerNearby = !level().getEntitiesOfClass(Monster.class,
+                getBoundingBox().inflate(12.0D, 6.0D, 12.0D)).isEmpty();
+
+        if (isSleeping()) {
+            if (!night || !bedValid || dangerNearby || isOnFire()) {
+                stopSleeping();
+                if (dangerNearby) setReactionFromAwareness(OrstedReaction.ALERT, 32);
+            }
+            return;
+        }
+
+        if (!night || !bedValid || dangerNearby || isInWaterOrBubble()) return;
+        if (distanceToSqr(Vec3.atCenterOf(bedSpawnPos)) <= 6.25D) {
+            getNavigation().stop();
+            setPlayerLikeRunning(false);
+            startSleeping(bedSpawnPos);
+            setReactionFromAwareness(OrstedReaction.RELIEVED, 24);
         }
     }
 
