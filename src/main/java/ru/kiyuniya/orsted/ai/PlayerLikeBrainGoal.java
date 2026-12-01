@@ -90,7 +90,15 @@ public final class PlayerLikeBrainGoal extends Goal {
         orsted.setPlayerLikeRunning(imitateRun);
 
         // Выбираем позицию за плечом владельца, а не просто координаты его ног.
-        Vec3 forward = new Vec3(owner.getViewVector(1.0F).x, 0.0D, owner.getViewVector(1.0F).z);
+        // При движении ориентируемся по фактическому перемещению игрока, а не по камере:
+        // это предотвращает рывки, когда владелец оглядывается, продолжая идти вперёд.
+        Vec3 forward;
+        if (ownerSpeed > 0.018D) {
+            forward = new Vec3(ownerMotion.x, 0.0D, ownerMotion.z);
+        } else {
+            Vec3 look = owner.getViewVector(1.0F);
+            forward = new Vec3(look.x, 0.0D, look.z);
+        }
         if (forward.lengthSqr() < 0.0001D) {
             forward = new Vec3(0.0D, 0.0D, 1.0D);
         } else {
