@@ -9,7 +9,6 @@ import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import ru.kiyuniya.orsted.OrstedMod;
-import ru.kiyuniya.orsted.client.renderer.OrstedCloakLayer;
 import ru.kiyuniya.orsted.client.renderer.OrstedRenderer;
 import ru.kiyuniya.orsted.client.screen.OrstedScreen;
 import ru.kiyuniya.orsted.init.ModEntities;
@@ -24,11 +23,6 @@ public final class OrstedClientEvents {
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.ORSTED.get(), OrstedRenderer::new);
-    }
-
-    @SubscribeEvent
-    public static void registerLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
-        event.registerLayerDefinition(OrstedCloakLayer.LAYER_LOCATION, OrstedCloakLayer::createLayer);
     }
 
     @SubscribeEvent
