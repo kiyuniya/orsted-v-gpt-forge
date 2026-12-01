@@ -29,6 +29,12 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.ShearsItem;
@@ -289,6 +295,27 @@ public class OrstedEntity extends TamableAnimal {
                 || stack.getItem() instanceof HoeItem
                 || stack.getItem() instanceof ShearsItem
                 || stack.getItem() instanceof FishingRodItem);
+    }
+
+    /** Предметы для рук не должны быть предметами атакующего назначения. */
+    public static boolean isAllowedHandItem(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        return !(stack.getItem() instanceof SwordItem
+                || stack.getItem() instanceof BowItem
+                || stack.getItem() instanceof CrossbowItem
+                || stack.getItem() instanceof TridentItem
+                || stack.getItem() instanceof AxeItem
+                || stack.getItem() instanceof ShieldItem);
+    }
+
+    private void sanitizeWorkHands() {
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
+            ItemStack held = getItemBySlot(slot);
+            if (held.isEmpty() || isAllowedHandItem(held)) continue;
+            ItemStack stored = held.copy();
+            setItemSlot(slot, ItemStack.EMPTY);
+            if (!storeItem(stored)) spawnAtLocation(stored);
+        }
     }
 
     /** После приручения Орстед принимает любые непустые предметы. */
@@ -805,6 +832,7 @@ public class OrstedEntity extends TamableAnimal {
         if (tag.contains("OrstedInventory")) {
             inventory.deserializeNBT(tag.getCompound("OrstedInventory"));
         }
+        sanitizeWorkHands();
         hasBedSpawn = tag.getBoolean("OrstedHasBedSpawn");
         respawnProtectionTicks = Math.max(0, tag.getInt("OrstedRespawnProtectionTicks"));
         OrstedMode savedMode = tag.contains("OrstedMode")
