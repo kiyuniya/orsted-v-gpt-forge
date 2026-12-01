@@ -151,6 +151,14 @@ public final class OrstedAwareness {
         react(OrstedReaction.INTERESTED, 18, player.position().add(0.0D, 1.2D, 0.0D));
     }
 
+    /** Владелец сорвался с высоты: Орстед реагирует тревогой и смотрит на него. */
+    public void onOwnerFall(LivingEntity fallen, float distance) {
+        if (fallen == null || distance < 3.0F || ambientCooldown > 0) return;
+        ambientCooldown = 42;
+        react(distance >= 6.0F ? OrstedReaction.STARTLED : OrstedReaction.WORRIED,
+                30, fallen.getEyePosition());
+    }
+
     /** Владелец восстановил здоровье. */
     public void onOwnerHeal(LivingEntity healed) {
         if (ambientCooldown > 0 || healed == null) return;
