@@ -549,7 +549,7 @@ public class OrstedEntity extends TamableAnimal {
         AttributeInstance movement = getAttribute(Attributes.MOVEMENT_SPEED);
         if (movement == null) return;
         if (running) {
-            if (!movement.hasModifier(PLAYER_SPRINT_BOOST_ID)) {
+            if (movement.getModifier(PLAYER_SPRINT_BOOST_ID) == null) {
                 movement.addTransientModifier(new AttributeModifier(
                         PLAYER_SPRINT_BOOST_ID, "Orsted player sprint boost", 0.30D,
                         AttributeModifier.Operation.MULTIPLY_TOTAL));
