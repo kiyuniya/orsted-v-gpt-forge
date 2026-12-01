@@ -5,7 +5,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import net.minecraft.world.entity.ai.navigation.Path;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import ru.kiyuniya.orsted.entity.OrstedEntity;
 
@@ -70,7 +70,7 @@ public final class PlayerLikeBrainGoal extends Goal {
         // Поза повторяет shift владельца. В AFK Орстед сам устраивается рядом.
         boolean mimicShift = owner.isCrouching() && nearEnoughToMirror;
         boolean afkShift = ownerAfk && distanceSqr <= 9.0D;
-        orsted.setPlayerLikeCrouching(mimicShift || afkShift);
+        orsted.setPlayerLikeCrouching(mimicShift || afkShift || orsted.isManualStayRequested());
         ownerWasCrouching = owner.isCrouching();
 
         Vec3 ownerMotion = owner.getDeltaMovement();
