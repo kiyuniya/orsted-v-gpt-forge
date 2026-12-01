@@ -22,6 +22,11 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
         float animationStrength = entity.isSprinting() ? 1.18F : 1.0F;
         super.setupAnim(entity, limbSwing, limbSwingAmount * animationStrength,
                 ageInTicks, netHeadYaw, headPitch);
+        // Сбрасываем только собственные дополнительные углы, чтобы они не накапливались между кадрами.
+        head.zRot = 0.0F;
+        body.y = 0.0F;
+        if (rightArmPose == ArmPose.EMPTY) rightArm.zRot = 0.0F;
+        if (leftArmPose == ArmPose.EMPTY) leftArm.zRot = 0.0F;
 
         if (entity.isSprinting() && !entity.isCrouching()) {
             body.xRot = Mth.lerp(0.28F, body.xRot, 0.12F);
@@ -39,7 +44,7 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
         if (entity.onGround() && limbSwingAmount < 0.035F && !entity.isCrouching()) {
             float breathing = Mth.sin(ageInTicks * 0.075F) * 0.012F;
             body.xRot += breathing;
-            body.y += Mth.sin(ageInTicks * 0.045F) * 0.025F;
+            body.y = Mth.sin(ageInTicks * 0.045F) * 0.025F;
             rightArm.zRot += breathing * 0.35F;
             leftArm.zRot -= breathing * 0.35F;
             rightLeg.xRot += Mth.sin(ageInTicks * 0.045F) * 0.012F;
