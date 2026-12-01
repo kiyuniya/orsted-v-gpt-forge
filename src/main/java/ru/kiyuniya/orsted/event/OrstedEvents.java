@@ -20,6 +20,9 @@ import net.minecraftforge.fml.common.Mod;
 import ru.kiyuniya.orsted.OrstedMod;
 import ru.kiyuniya.orsted.data.OrstedConfig;
 import ru.kiyuniya.orsted.entity.OrstedEntity;
+import ru.kiyuniya.orsted.entity.OrstedReaction;
+import ru.kiyuniya.orsted.ai.OrstedContext;
+import ru.kiyuniya.orsted.data.OrstedWorldMemory;
 
 /** Серверные события, которые сенсорная система Орстеда преобразует в реакции. */
 @Mod.EventBusSubscriber(modid = OrstedMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -39,8 +42,22 @@ public final class OrstedEvents {
     @SubscribeEvent
     public static void onNearbyLivingHurt(LivingHurtEvent event) {
         LivingEntity victim = event.getEntity();
-        if (!(victim.level() instanceof ServerLevel level)) return;
 
+        // Когда игрок ударяет занятого Орстеда, тот прекращает текущую задачу.
+        // Если NPC ничем не занят, он отвечает только в безопасном игровом контексте.
+        if (victim instanceof OrstedEntity orsted
+                && event.getSource().getEntity() instanceof Player attacker) {
+            if (orsted.isWorkBusy()) {
+                orsted.interruptCurrentWork(100);
+                orsted.setReactionFromAwareness(OrstedReaction.STARTLED, 36);
+            } else if (!OrstedContext.isOwnerInCriticalCondition(attacker)
+                    && !OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition())) {
+                orsted.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+                attacker.hurt(orsted.damageSources().mobAttack(orsted), Math.max(0.0F, event.getAmount()) * 2.0F);
+            }
+        }
+
+        if (!(victim.level() instanceof ServerLevel level)) return;
         AABB area = victim.getBoundingBox().inflate(14.0D, 7.0D, 14.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getAwareness().onNearbyHurt(victim);
@@ -74,6 +91,7 @@ public final class OrstedEvents {
     public static void onOwnerPlaceBlock(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getEntity() instanceof Player player) || player.level().isClientSide
                 || !(player.level() instanceof ServerLevel level)) return;
+        OrstedWorldMemory.get(level).markPlayerPlaced(event.getPos());
         AABB area = new AABB(event.getPos()).inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             if (observer.getOwner() == player) {
@@ -99,6 +117,7 @@ public final class OrstedEvents {
         Player player = event.getPlayer();
         if (player.level().isClientSide || !(player.level() instanceof ServerLevel level)) return;
 
+        OrstedWorldMemory.get(level).unmarkPlayerPlaced(event.getPos());
         AABB area = new AABB(event.getPos()).inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getAwareness().onOwnerWorldAction(event.getPos(), false);
