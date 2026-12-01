@@ -955,7 +955,7 @@ public class OrstedEntity extends TamableAnimal {
                 container.setItem(slot, placed);
                 remainder.shrink(moved);
             } else if (ItemStack.isSameItemSameTags(current, remainder)) {
-                int capacity = Math.min(current.getMaxStackSize(), container.getMaxStackSize(remainder))
+                int capacity = Math.min(current.getMaxStackSize(), container.getMaxStackSize())
                         - current.getCount();
                 if (capacity > 0) {
                     int moved = Math.min(capacity, remainder.getCount());
