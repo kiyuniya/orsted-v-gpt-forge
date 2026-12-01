@@ -335,6 +335,29 @@ public final class OrstedSocialBrain {
         utility.put(Response.GIFT_BACK, gifts > 0 && giftCooldown == 0
                 ? 0.4D + giftIntent * 0.30D + teamwork : 0.0D);
 
+        // Внутренняя оценка состояния владельца меняет приоритеты реакций.
+        switch (ownerState) {
+            case PLAYFUL -> {
+                utility.merge(Response.MIRROR_CROUCH, 0.45D, Double::sum);
+                utility.merge(Response.PLAYFUL_HOP, 0.35D, Double::sum);
+            }
+            case WORKING -> {
+                utility.merge(Response.CURIOUS, 0.42D, Double::sum);
+                utility.merge(Response.LISTEN, 0.28D, Double::sum);
+                utility.merge(Response.MIRROR_CROUCH, -0.4D, Double::sum);
+                utility.merge(Response.PLAYFUL_HOP, -0.4D, Double::sum);
+            }
+            case TRAVELLING -> {
+                utility.merge(Response.NOD, 0.28D, Double::sum);
+                utility.merge(Response.WAVE, 0.12D, Double::sum);
+                utility.merge(Response.MIRROR_CROUCH, -0.5D, Double::sum);
+                utility.merge(Response.PLAYFUL_HOP, -0.35D, Double::sum);
+            }
+            case RESTING -> utility.merge(Response.HAPPY, 0.18D, Double::sum);
+            case EXPLORING -> utility.merge(Response.CURIOUS, 0.18D, Double::sum);
+            case BUSY, DISTRESSED -> utility.merge(Response.LISTEN, 0.5D, Double::sum);
+        }
+
         // Сигнал задаёт тематическое направление, но не единственный возможный ответ.
         double signalBoost = switch (signal) {
             case CROUCH_TOGGLE -> 0.65D;
