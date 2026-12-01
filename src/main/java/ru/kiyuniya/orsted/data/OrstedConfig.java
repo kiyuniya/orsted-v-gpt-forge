@@ -10,6 +10,7 @@ public final class OrstedConfig {
     public static final ForgeConfigSpec.BooleanValue ENABLE_HUNGER;
     public static final ForgeConfigSpec.BooleanValue ENABLE_RESPAWN;
     public static final ForgeConfigSpec.BooleanValue ALLOW_CHEST_FOOD_SEARCH;
+    public static final ForgeConfigSpec.BooleanValue ALLOW_AUTONOMOUS_CONTAINER_ACCESS;
     public static final ForgeConfigSpec.IntValue FOOD_DRAIN_INTERVAL;
     public static final ForgeConfigSpec.IntValue REGENERATION_INTERVAL;
     public static final ForgeConfigSpec.IntValue REGENERATION_FOOD_THRESHOLD;
@@ -24,8 +25,10 @@ public final class OrstedConfig {
                 .define("enableHunger", true);
         ENABLE_RESPAWN = BUILDER.comment("Возвращать Орстеда после смертельного урона.")
                 .define("enableRespawn", true);
-        ALLOW_CHEST_FOOD_SEARCH = BUILDER.comment("Разрешить Орстеду брать еду из обычных сундуков и сундуков-ловушек рядом. По умолчанию выключено.")
+        ALLOW_CHEST_FOOD_SEARCH = BUILDER.comment("Разрешить старой системе искать еду в сундуках. По умолчанию выключено.")
                 .define("allowChestFoodSearch", false);
+        ALLOW_AUTONOMOUS_CONTAINER_ACCESS = BUILDER.comment("Разрешить автономному Орстеду брать только полезные предметы из незащищённых сундуков, бочек и готовые результаты печей. По умолчанию выключено, чтобы не трогать частные запасы.")
+                .define("allowAutonomousContainerAccess", false);
         FOOD_DRAIN_INTERVAL = BUILDER.comment("Интервал в тиках между расходом еды во время движения.")
                 .defineInRange("foodDrainInterval", 100, 20, 2400);
         REGENERATION_INTERVAL = BUILDER.comment("Интервал в тиках между восстановлением 1 HP.")
