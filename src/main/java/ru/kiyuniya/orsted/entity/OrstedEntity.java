@@ -21,6 +21,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.TamableAnimal;
@@ -51,10 +53,10 @@ import net.minecraftforge.network.NetworkHooks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import ru.kiyuniya.orsted.ai.PlayerLikeBrainGoal;
+import java.util.UUID;
 import ru.kiyuniya.orsted.ai.OrstedAwareness;
 import ru.kiyuniya.orsted.ai.OrstedAidSystem;
 import ru.kiyuniya.orsted.ai.OrstedAttentionSystem;
-import ru.kiyuniya.orsted.ai.OrstedIndependentWorkGoal;
 import ru.kiyuniya.orsted.data.OrstedConfig;
 import ru.kiyuniya.orsted.inventory.OrstedMenu;
 
@@ -69,6 +71,7 @@ public class OrstedEntity extends TamableAnimal {
             SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Byte> DATA_MODE =
             SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.BYTE);
+    private static final UUID PLAYER_SPRINT_BOOST_ID = UUID.fromString("b2d45a4c-82a1-4eab-8d63-4f9b3d6a5c21");
     private static final int INVENTORY_SIZE = 27;
     private static final int MAX_FOOD = 20;
 
@@ -94,7 +97,7 @@ public class OrstedEntity extends TamableAnimal {
     private boolean wasOnGround = true;
     private boolean playerLikeCrouching;
     private boolean playerLikeRunning;
-    private OrstedIndependentWorkGoal independentWorkGoal;
+    private PlayerLikeBrainGoal brainGoal;
     private final OrstedAwareness awareness = new OrstedAwareness(this);
     private final OrstedAidSystem aidSystem = new OrstedAidSystem(this);
     private final OrstedAttentionSystem attentionSystem = new OrstedAttentionSystem(this);
@@ -115,7 +118,7 @@ public class OrstedEntity extends TamableAnimal {
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 50.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.10D)
+                .add(Attributes.MOVEMENT_SPEED, 0.115D)
                 .add(Attributes.FOLLOW_RANGE, 32.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.0D);
     }
@@ -124,9 +127,11 @@ public class OrstedEntity extends TamableAnimal {
     protected void registerGoals() {
         // Один мозг управляет всем поведением: следование, поза, движение, прыжки и idle.
         // Мы намеренно не добавляем типичные FollowOwner/RandomStroll цели мобов.
-        goalSelector.addGoal(0, new PlayerLikeBrainGoal(this));
-        independentWorkGoal = new OrstedIndependentWorkGoal(this);
-        goalSelector.addGoal(1, independentWorkGoal);
+        // Один планировщик владеет MOVE/LOOK/JUMP и сам переключает задачи по приоритетам.
+        // Отдельные цели следования и добычи здесь намеренно не конкурируют между собой.
+        brainGoal = new PlayerLikeBrainGoal(this);
+        goalSelector.addGoal(0, brainGoal);
+        setCanPickUpLoot(true);
     }
 
     @Override
@@ -469,17 +474,26 @@ public class OrstedEntity extends TamableAnimal {
     }
 
     private void updateCrouchPose() {
-        boolean crouching = getMode() == OrstedMode.STAY || isOrderedToSit() || playerLikeCrouching;
-        setShiftKeyDown(crouching);
-        if (getPose() != Pose.SLEEPING && getPose() != Pose.SWIMMING) {
-            setPose(crouching ? Pose.CROUCHING : Pose.STANDING);
+        if (isPassenger() || getPose() == Pose.SLEEPING || isFallFlying()) return;
+
+        boolean swimming = isInWater() || isVisuallySwimming();
+        setSwimming(swimming);
+        if (swimming) {
+            setShiftKeyDown(false);
+            setPose(Pose.SWIMMING);
+            return;
         }
+
+        boolean crouching = playerLikeCrouching || isOrderedToSit();
+        setShiftKeyDown(crouching);
+        setPose(crouching ? Pose.CROUCHING : Pose.STANDING);
     }
 
     /** Устанавливается контроллером игрокоподобного поведения на сервере. */
     public void setPlayerLikeCrouching(boolean crouching) {
         this.playerLikeCrouching = crouching;
-        setOrderedToSit(crouching);
+        // Shift — только поза игрока. Не вызываем setOrderedToSit(): это команда питомцу лечь/сидеть.
+        if (isOrderedToSit()) setOrderedToSit(false);
         updateCrouchPose();
     }
 
@@ -494,22 +508,17 @@ public class OrstedEntity extends TamableAnimal {
     public void setMode(OrstedMode mode) {
         if (level().isClientSide || mode == null) return;
         entityData.set(DATA_MODE, (byte) mode.getId());
+        if (brainGoal != null) brainGoal.cancelCurrentTask();
         getNavigation().stop();
         setPlayerLikeRunning(false);
-        setPlayerLikeCrouching(mode == OrstedMode.STAY);
-        if (mode != OrstedMode.AUTONOMOUS && independentWorkGoal != null) {
-            independentWorkGoal.interruptForHit(1);
-        }
+        setPlayerLikeCrouching(false);
+        setOrderedToSit(false);
     }
 
     /** Определяет, занят ли Орстед следованием, движением или автономной задачей. */
     public boolean isWorkBusy() {
-        if (independentWorkGoal != null && independentWorkGoal.isBusy()) return true;
-        if (!getNavigation().isDone() || isSprinting()) return true;
-        if (getMode() == OrstedMode.FOLLOW && getOwner() instanceof Player owner) {
-            return owner.getDeltaMovement().horizontalDistanceSqr() > 0.001D;
-        }
-        return false;
+        return (brainGoal != null && brainGoal.isDoingWork())
+                || !getNavigation().isDone() || isSprinting();
     }
 
     public int getActivityInterruptTicks() {
@@ -518,7 +527,7 @@ public class OrstedEntity extends TamableAnimal {
 
     public void interruptCurrentWork(int ticks) {
         activityInterruptTicks = Math.max(activityInterruptTicks, ticks);
-        if (independentWorkGoal != null) independentWorkGoal.interruptForHit(ticks);
+        if (brainGoal != null) brainGoal.interruptCurrentTask(ticks);
         getNavigation().stop();
         setPlayerLikeRunning(false);
     }
@@ -535,6 +544,18 @@ public class OrstedEntity extends TamableAnimal {
     public void setPlayerLikeRunning(boolean running) {
         this.playerLikeRunning = running;
         setSprinting(running);
+
+        AttributeInstance movement = getAttribute(Attributes.MOVEMENT_SPEED);
+        if (movement == null) return;
+        if (running) {
+            if (movement.getModifier(PLAYER_SPRINT_BOOST_ID) == null) {
+                movement.addTransientModifier(new AttributeModifier(
+                        PLAYER_SPRINT_BOOST_ID, "Orsted player sprint boost", 0.30D,
+                        AttributeModifier.Operation.MULTIPLY_TOTAL));
+            }
+        } else {
+            movement.removeModifier(PLAYER_SPRINT_BOOST_ID);
+        }
     }
 
     public boolean isPlayerLikeRunning() {
