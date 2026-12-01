@@ -16,12 +16,16 @@ import net.minecraftforge.items.SlotItemHandler;
 import ru.kiyuniya.orsted.entity.OrstedEntity;
 import ru.kiyuniya.orsted.init.ModMenus;
 
-/** 4 слота брони, 2 слота рук, 18 ячеек хранения и инвентарь игрока. */
+/** Полноценное хранилище из 27 ячеек, четыре слота брони, две руки и инвентарь владельца. */
 public final class OrstedMenu extends AbstractContainerMenu {
     private static final int EQUIPMENT_SLOTS = 6;
-    private static final int STORAGE_SLOTS = 18;
+    private static final int STORAGE_SLOTS = 27;
     private static final int NPC_SLOTS = EQUIPMENT_SLOTS + STORAGE_SLOTS;
     private final OrstedEntity orsted;
+    private int ownerHealthTenths = 200;
+    private int ownerMaxHealthTenths = 200;
+    private int ownerFood = 20;
+    private int modeId;
 
     public OrstedMenu(int id, Inventory playerInventory, FriendlyByteBuf data) {
         this(id, playerInventory, findEntity(playerInventory, data));
@@ -33,33 +37,31 @@ public final class OrstedMenu extends AbstractContainerMenu {
         ItemStackHandler handler = orsted != null ? orsted.getInventory() : new ItemStackHandler(STORAGE_SLOTS);
 
         if (orsted != null) {
-            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.HEAD, 8, 18));
-            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.CHEST, 8, 36));
-            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.LEGS, 8, 54));
-            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.FEET, 8, 72));
-            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.MAINHAND, 8, 98));
-            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.OFFHAND, 26, 98));
+            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.HEAD, 188, 18));
+            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.CHEST, 188, 36));
+            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.LEGS, 188, 54));
+            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.FEET, 188, 72));
+            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.MAINHAND, 188, 98));
+            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.OFFHAND, 206, 98));
         } else {
-            for (int i = 0; i < 4; i++) {
-                addSlot(new Slot(new SimpleContainer(1), 0, 8, 18 + i * 18));
-            }
-            addSlot(new Slot(new SimpleContainer(1), 0, 8, 98));
-            addSlot(new Slot(new SimpleContainer(1), 0, 26, 98));
+            for (int i = 0; i < 4; i++) addSlot(new Slot(new SimpleContainer(1), 0, 188, 18 + i * 18));
+            addSlot(new Slot(new SimpleContainer(1), 0, 188, 98));
+            addSlot(new Slot(new SimpleContainer(1), 0, 206, 98));
         }
 
-        // Личное хранение NPC: три ряда по шесть слотов.
+        // Три ряда по девять — стандартный основной инвентарь игрока.
         for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 6; column++) {
-                addSlot(new SlotItemHandler(handler, row * 6 + column,
-                        36 + column * 18, 18 + row * 18));
+            for (int column = 0; column < 9; column++) {
+                addSlot(new SlotItemHandler(handler, row * 9 + column,
+                        8 + column * 18, 18 + row * 18));
             }
         }
 
-        // Инвентарь игрока.
+        // Инвентарь владельца.
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
                 addSlot(new Slot(playerInventory, column + row * 9 + 9,
-                        8 + column * 18, 126 + row * 18));
+                        8 + column * 18, 122 + row * 18));
             }
         }
         for (int column = 0; column < 9; column++) {
@@ -67,25 +69,33 @@ public final class OrstedMenu extends AbstractContainerMenu {
         }
 
         addDataSlot(new DataSlot() {
-            private int clientValue = 20;
-            @Override public int get() { return orsted == null ? clientValue : orsted.getFoodLevel(); }
-            @Override public void set(int value) {
-                clientValue = Math.max(0, Math.min(20, value));
-                if (orsted != null) orsted.setFoodLevelFromMenuSync(clientValue);
+            @Override public int get() {
+                return Math.max(0, Math.min(32767, Math.round(playerInventory.player.getHealth() * 10.0F)));
             }
+            @Override public void set(int value) { ownerHealthTenths = Math.max(0, value); }
         });
         addDataSlot(new DataSlot() {
-            private int clientValue = 500;
-            @Override public int get() { return orsted == null ? clientValue : Math.round(orsted.getSaturationLevel() * 100.0F); }
-            @Override public void set(int value) {
-                clientValue = Math.max(0, Math.min(2000, value));
-                if (orsted != null) orsted.setSaturationFromMenuSync(clientValue / 100.0F);
+            @Override public int get() {
+                return Math.max(1, Math.min(32767, Math.round(playerInventory.player.getMaxHealth() * 10.0F)));
             }
+            @Override public void set(int value) { ownerMaxHealthTenths = Math.max(1, value); }
+        });
+        addDataSlot(new DataSlot() {
+            @Override public int get() { return playerInventory.player.getFoodData().getFoodLevel(); }
+            @Override public void set(int value) { ownerFood = Math.max(0, Math.min(20, value)); }
+        });
+        addDataSlot(new DataSlot() {
+            @Override public int get() { return orsted == null ? modeId : orsted.getMode().getId(); }
+            @Override public void set(int value) { modeId = Math.max(0, Math.min(2, value)); }
         });
     }
 
     public int getFoodLevel() { return orsted == null ? 20 : orsted.getFoodLevel(); }
     public float getSaturationLevel() { return orsted == null ? 5.0F : orsted.getSaturationLevel(); }
+    public int getOwnerHealthTenths() { return ownerHealthTenths; }
+    public int getOwnerMaxHealthTenths() { return ownerMaxHealthTenths; }
+    public int getOwnerFood() { return ownerFood; }
+    public int getModeId() { return modeId; }
 
     private static OrstedEntity findEntity(Inventory inventory, FriendlyByteBuf data) {
         int entityId = data.readInt();
@@ -128,7 +138,7 @@ public final class OrstedMenu extends AbstractContainerMenu {
                 && orsted.distanceToSqr(player) <= 64.0D;
     }
 
-    /** Slot напрямую отображает экипировку сущности, сохраняя её в NBT самой сущности. */
+    /** Слот отображает экипировку сущности и пишет изменения в её стандартные EquipmentSlot. */
     private static final class EquipmentSlotView extends Slot {
         private final OrstedEntity entity;
         private final EquipmentSlot equipmentSlot;
