@@ -77,20 +77,22 @@ public final class OrstedAidSystem {
         return true;
     }
 
-    private void shareSurplus(Player owner, Item item, int amount, int reserve) {
-        if (count(owner, item) >= reserve / 2) return;
+    private boolean shareSurplus(Player owner, Item item, int amount, int reserve) {
+        if (count(owner, item) >= reserve / 2) return false;
         ItemStackHandler storage = orsted.getInventory();
         for (int slot = 0; slot < storage.getSlots(); slot++) {
             ItemStack stack = storage.getStackInSlot(slot);
-            if (stack.is(item) && stack.getCount() >= reserve) {
-                ItemStack offered = storage.extractItem(slot, Math.min(amount, stack.getCount() - reserve + amount), false);
+            int excess = stack.is(item) ? stack.getCount() - reserve : 0;
+            if (excess > 0) {
+                ItemStack offered = storage.extractItem(slot, Math.min(amount, excess), false);
                 if (!offered.isEmpty()) {
                     deliver(owner, offered);
                     orsted.setReactionFromAwareness(OrstedReaction.INTERESTED, 22);
+                    return true;
                 }
-                return;
             }
         }
+        return false;
     }
 
     private static int count(Player player, Item item) {
