@@ -113,6 +113,22 @@ public final class OrstedEvents {
     }
 
     @SubscribeEvent
+    public static void onPlayerEntityInteractionSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        Player player = event.getEntity();
+        if (player.level().isClientSide || !(player.level() instanceof ServerLevel level)) return;
+
+        AABB area = event.getTarget().getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getOwner() != player) continue;
+            if (event.getTarget() == observer) {
+                observer.getSocialBrain().onOwnerPat();
+            } else {
+                observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.ENTITY_INTERACT);
+            }
+        }
+    }
+
+    @SubscribeEvent
     public static void onOwnerPlaceBlock(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getEntity() instanceof Player player) || player.level().isClientSide
                 || !(player.level() instanceof ServerLevel level)) return;
