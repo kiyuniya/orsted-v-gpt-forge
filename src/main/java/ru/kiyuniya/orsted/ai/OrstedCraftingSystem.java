@@ -84,9 +84,6 @@ public final class OrstedCraftingSystem {
 
     private static Optional<Recipe<net.minecraft.world.Container>> findRecipe(
             ServerLevel level, TransientCraftingContainer grid, ItemStackHandler storage) {
-        ItemStackHandler simulated = copyStorage(storage);
-        if (simulated == null) return Optional.empty();
-
         // Пробуем рецепты мира в порядке регистрации. Подбираем простейший набор
         // ингредиентов по списку рецепта и проверяем его настоящим RecipeManager.
         for (Recipe<?> candidate : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
@@ -96,18 +93,23 @@ public final class OrstedCraftingSystem {
             grid.clearContent();
             Map<Integer, Integer> planned = new HashMap<>();
             if (!fillGrid(candidate, grid, storage, planned)) continue;
-            if (!candidate.matches(grid, level)) continue;
+
+            // RecipeManager хранит разные разновидности Recipe с разными типами Container.
+            // Здесь все кандидаты от RecipeType.CRAFTING работают с CraftingContainer,
+            // который наследует Container; raw-вызов избегает ошибки capture type CAP#1.
+            @SuppressWarnings({"rawtypes", "unchecked"})
+            Recipe rawRecipe = candidate;
+            if (!rawRecipe.matches(grid, level)) continue;
 
             @SuppressWarnings("unchecked")
-            Recipe<net.minecraft.world.Container> cast = (Recipe<net.minecraft.world.Container>) candidate;
+            Recipe<net.minecraft.world.Container> cast =
+                    (Recipe<net.minecraft.world.Container>) (Recipe<?>) candidate;
             ItemStack output = cast.assemble(grid, level.registryAccess());
             if (output.isEmpty() || isDisallowedOutput(output)) continue;
 
             ItemStackHandler trial = copyStorage(storage);
             if (trial == null) continue;
-            boolean fits = !trial.insertItem(0, output.copy(), false).isEmpty();
-            // Не используем просто insertItem в нулевой слот как проверку: распределяем
-            // результат по всем ячейкам так же, как настоящий inventory handler.
+            // Распределяем результат по всем ячейкам как в настоящем хранилище.
             trial = copyStorage(storage);
             if (trial == null) continue;
             ItemStack outputLeft = insertAcross(trial, output.copy());
