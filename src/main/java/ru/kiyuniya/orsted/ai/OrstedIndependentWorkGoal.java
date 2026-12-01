@@ -85,7 +85,12 @@ public final class OrstedIndependentWorkGoal extends Goal {
             if (quietZone) orsted.setPlayerLikeRunning(false);
         }
 
-        // Крафт простых заготовок делается из собственного запаса, без расходования вещей игрока.
+        // Проверяем реальные рецепты Minecraft на собственном хранилище, не открывая меню игрока.
+        if (localTicks % 100 == 0 && OrstedCraftingSystem.craftOne(orsted, level)) {
+            busy = true;
+            return;
+        }
+        // Резервный безопасный набор простых заготовок, если модпак меняет рецепты.
         if (localTicks % 40 == 0) craftBasicMaterials();
 
         if (targetItem != null && !targetItem.isAlive()) targetItem = null;
