@@ -30,7 +30,7 @@ import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.SimpleMenuProvider;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.BowItem;
@@ -555,7 +555,7 @@ public class OrstedEntity extends TamableAnimal {
             bedSpawnDimension = level().dimension().location().toString();
             hasBedSpawn = true;
             if (changed) {
-                level().playSound(null, blockPosition(), SoundEvents.BLOCK_NOTE_BLOCK_CHIME,
+                level().playSound(null, blockPosition(), SoundEvents.NOTE_BLOCK_CHIME.value(),
                         SoundSource.NEUTRAL, 0.35F, 1.4F);
                 LivingEntity owner = getOwner();
                 if (owner instanceof Player player) {
