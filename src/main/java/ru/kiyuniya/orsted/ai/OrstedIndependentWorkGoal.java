@@ -43,6 +43,8 @@ public final class OrstedIndependentWorkGoal extends Goal {
     private int repathTicks;
     private int idleCooldown;
     private int interruptTicks;
+    private int localTicks;
+    private boolean quietZone;
     private boolean busy;
 
     public OrstedIndependentWorkGoal(OrstedEntity orsted) {
@@ -76,9 +78,13 @@ public final class OrstedIndependentWorkGoal extends Goal {
         }
 
         if (orsted.level().isClientSide || !(orsted.level() instanceof ServerLevel level)) return;
+        localTicks++;
+        if (localTicks % 20 == 0) {
+            quietZone = OrstedContext.shouldStayQuiet(level, orsted.blockPosition());
+        }
 
         // Крафт простых заготовок делается из собственного запаса, без расходования вещей игрока.
-        if (orsted.tickCount % 40 == 0) craftBasicMaterials();
+        if (localTicks % 40 == 0) craftBasicMaterials();
 
         if (targetItem != null && !targetItem.isAlive()) targetItem = null;
         if (targetBlock != null && !isStillValidResource(level, targetBlock)) {
@@ -242,7 +248,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
                             || state.is(net.minecraft.world.level.block.Blocks.FURNACE)
                             || state.is(net.minecraft.world.level.block.Blocks.BLAST_FURNACE)
                             || state.is(net.minecraft.world.level.block.Blocks.SMOKER);
-                    if (!allowedBlock || !OrstedWorldMemory.isSafeToHarvest(level, pos)) continue;
+                    if (!allowedBlock || !OrstedWorldMemory.isSafeToAccessContainer(level, pos)) continue;
 
                     BlockEntity blockEntity = level.getBlockEntity(pos);
                     if (!(blockEntity instanceof Container container) || !hasUsefulItem(container)) continue;
@@ -277,7 +283,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
     }
 
     private BlockPos findNaturalResource(ServerLevel level) {
-        if (OrstedContext.shouldStayQuiet(level, orsted.blockPosition())) return null;
+        if (quietZone || OrstedContext.shouldStayQuiet(level, orsted.blockPosition())) return null;
 
         boolean needWood = countItem(orsted.getInventory(), Items.OAK_PLANKS) < 24
                 && countTag(orsted.getInventory(), ItemTags.LOGS) < 8;
@@ -292,13 +298,13 @@ public final class OrstedIndependentWorkGoal extends Goal {
             for (int dy = -3; dy <= 5; dy++) {
                 for (int dz = -10; dz <= 10; dz++) {
                     BlockPos pos = origin.offset(dx, dy, dz);
-                    if (!level.hasChunkAt(pos) || !OrstedWorldMemory.isSafeToHarvest(level, pos)) continue;
+                    if (!level.hasChunkAt(pos)) continue;
                     BlockState state = level.getBlockState(pos);
                     boolean log = needWood && state.is(BlockTags.LOGS) && hasLeavesNear(level, pos);
                     boolean stone = needStone && (state.is(net.minecraft.world.level.block.Blocks.STONE)
                             || state.is(net.minecraft.world.level.block.Blocks.COAL_ORE)
                             || state.is(net.minecraft.world.level.block.Blocks.DEEPSLATE_COAL_ORE));
-                    if (!log && !stone) continue;
+                    if ((!log && !stone) || !OrstedWorldMemory.isSafeToHarvest(level, pos)) continue;
                     float hardness = state.getDestroySpeed(level, pos);
                     if (hardness <= 0.0F || hardness > 4.0F) continue;
                     if (level.getBlockState(pos.above()).isAir()
@@ -339,7 +345,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
             clearTargets();
             return;
         }
-        if (OrstedContext.shouldStayQuiet(level, targetBlock)) {
+        if (quietZone || (localTicks % 20 == 0 && OrstedContext.shouldStayQuiet(level, targetBlock))) {
             clearTargets();
             return;
         }
