@@ -1,13 +1,20 @@
 package ru.kiyuniya.orsted.event;
 
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import ru.kiyuniya.orsted.OrstedMod;
-import ru.kiyuniya.orsted.entity.OrstedEntity;
 import ru.kiyuniya.orsted.data.OrstedConfig;
+import ru.kiyuniya.orsted.entity.OrstedEntity;
 
-/** Серверные игровые события. */
+/** Серверные события, которые сенсорная система Орстеда преобразует в реакции. */
 @Mod.EventBusSubscriber(modid = OrstedMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class OrstedEvents {
     private OrstedEvents() {
@@ -19,6 +26,51 @@ public final class OrstedEvents {
                 && event.getEntity() instanceof OrstedEntity orsted && !orsted.level().isClientSide) {
             event.setCanceled(true);
             orsted.returnAfterDefeat();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onNearbyLivingHurt(LivingHurtEvent event) {
+        LivingEntity victim = event.getEntity();
+        if (!(victim.level() instanceof ServerLevel level)) return;
+
+        AABB area = victim.getBoundingBox().inflate(14.0D, 7.0D, 14.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            observer.getAwareness().onNearbyHurt(victim);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onNearbyLivingDeath(LivingDeathEvent event) {
+        LivingEntity victim = event.getEntity();
+        if (victim instanceof OrstedEntity || !(victim.level() instanceof ServerLevel level)) return;
+
+        AABB area = victim.getBoundingBox().inflate(14.0D, 7.0D, 14.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            observer.getAwareness().onNearbyDeath(victim);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerEntityInteraction(PlayerInteractEvent.EntityInteract event) {
+        Player player = event.getEntity();
+        if (player.level().isClientSide) return;
+
+        AABB area = event.getTarget().getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
+        if (!(player.level() instanceof ServerLevel level)) return;
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            observer.getAwareness().onOwnerInteraction(event.getTarget(), player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerBreakBlock(BlockEvent.BreakEvent event) {
+        Player player = event.getPlayer();
+        if (player.level().isClientSide || !(player.level() instanceof ServerLevel level)) return;
+
+        AABB area = new AABB(event.getPos()).inflate(12.0D, 6.0D, 12.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            observer.getAwareness().onOwnerWorldAction(event.getPos(), false);
         }
     }
 }
