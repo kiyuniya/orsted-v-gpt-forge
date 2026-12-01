@@ -70,6 +70,7 @@ public class OrstedEntity extends TamableAnimal {
     private boolean wasOnGround = true;
     private boolean playerLikeCrouching;
     private boolean playerLikeRunning;
+    private boolean manualStay;
 
     public OrstedEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
@@ -145,6 +146,7 @@ public class OrstedEntity extends TamableAnimal {
             tame(player);
             setOrderedToSit(false);
             playerLikeCrouching = false;
+            manualStay = false;
             if (!player.getAbilities().instabuild) {
                 held.shrink(1);
             }
@@ -177,7 +179,8 @@ public class OrstedEntity extends TamableAnimal {
             return InteractionResult.CONSUME;
         }
 
-        setOrderedToSit(!isOrderedToSit());
+        manualStay = !manualStay;
+        setPlayerLikeCrouching(manualStay);
         return InteractionResult.CONSUME;
     }
 
@@ -371,7 +374,12 @@ public class OrstedEntity extends TamableAnimal {
     /** Устанавливается контроллером игрокоподобного поведения на сервере. */
     public void setPlayerLikeCrouching(boolean crouching) {
         this.playerLikeCrouching = crouching;
+        setOrderedToSit(crouching);
         updateCrouchPose();
+    }
+
+    public boolean isManualStayRequested() {
+        return manualStay;
     }
 
     public boolean isPlayerLikeCrouching() {
@@ -629,6 +637,7 @@ public class OrstedEntity extends TamableAnimal {
         tag.put("OrstedInventory", inventory.serializeNBT());
         tag.putBoolean("OrstedHasBedSpawn", hasBedSpawn);
         tag.putInt("OrstedRespawnProtectionTicks", respawnProtectionTicks);
+        tag.putBoolean("OrstedManualStay", manualStay);
         if (hasBedSpawn) {
             tag.putLong("OrstedBedPos", bedSpawnPos.asLong());
             tag.putString("OrstedBedDimension", bedSpawnDimension);
@@ -645,6 +654,8 @@ public class OrstedEntity extends TamableAnimal {
         }
         hasBedSpawn = tag.getBoolean("OrstedHasBedSpawn");
         respawnProtectionTicks = Math.max(0, tag.getInt("OrstedRespawnProtectionTicks"));
+        manualStay = tag.getBoolean("OrstedManualStay");
+        setPlayerLikeCrouching(manualStay);
         setInvulnerable(respawnProtectionTicks > 0);
         if (hasBedSpawn) {
             bedSpawnPos = BlockPos.of(tag.getLong("OrstedBedPos"));
