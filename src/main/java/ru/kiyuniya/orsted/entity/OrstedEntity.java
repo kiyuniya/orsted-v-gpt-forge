@@ -21,6 +21,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.TamableAnimal;
@@ -50,6 +52,7 @@ import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.network.NetworkHooks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
+import java.util.UUID;
 import ru.kiyuniya.orsted.ai.PlayerLikeBrainGoal;
 import ru.kiyuniya.orsted.ai.OrstedAwareness;
 import ru.kiyuniya.orsted.ai.OrstedAidSystem;
@@ -71,6 +74,7 @@ public class OrstedEntity extends TamableAnimal {
             SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.BYTE);
     private static final int INVENTORY_SIZE = 27;
     private static final int MAX_FOOD = 20;
+    private static final UUID PLAYER_SPRINT_BOOST_ID = UUID.fromString("b2d45a4c-82a1-4eab-8d63-4f9b3d6a5c21");
 
     private final ItemStackHandler inventory = new ItemStackHandler(INVENTORY_SIZE) {
         @Override
@@ -115,7 +119,7 @@ public class OrstedEntity extends TamableAnimal {
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 50.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.10D)
+                .add(Attributes.MOVEMENT_SPEED, 0.115D)
                 .add(Attributes.FOLLOW_RANGE, 32.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.0D);
     }
@@ -469,17 +473,21 @@ public class OrstedEntity extends TamableAnimal {
     }
 
     private void updateCrouchPose() {
-        boolean crouching = getMode() == OrstedMode.STAY || isOrderedToSit() || playerLikeCrouching;
+        boolean crouching = getMode() == OrstedMode.STAY || playerLikeCrouching;
         setShiftKeyDown(crouching);
-        if (getPose() != Pose.SLEEPING && getPose() != Pose.SWIMMING) {
-            setPose(crouching ? Pose.CROUCHING : Pose.STANDING);
+
+        // Не перезаписываем специальные позы плавания, сна и езды на транспорте.
+        if (isPassenger() || getPose() == Pose.SLEEPING || getPose() == Pose.SWIMMING
+                || isFallFlying() || isVisuallySwimming()) {
+            return;
         }
+        setPose(crouching ? Pose.CROUCHING : Pose.STANDING);
     }
 
-    /** Устанавливается контроллером игрокоподобного поведения на сервере. */
+    /** Приседание — отдельная поза, а не команда питомцу сесть. */
     public void setPlayerLikeCrouching(boolean crouching) {
         this.playerLikeCrouching = crouching;
-        setOrderedToSit(crouching);
+        if (isOrderedToSit()) setOrderedToSit(false);
         updateCrouchPose();
     }
 
@@ -535,6 +543,20 @@ public class OrstedEntity extends TamableAnimal {
     public void setPlayerLikeRunning(boolean running) {
         this.playerLikeRunning = running;
         setSprinting(running);
+
+        // У мобов флаг sprint сам по себе не добавляет ускорение игрока.
+        // Поэтому применяем такой же относительный бонус к скорости передвижения.
+        AttributeInstance movement = getAttribute(Attributes.MOVEMENT_SPEED);
+        if (movement == null) return;
+        if (running) {
+            if (!movement.hasModifier(PLAYER_SPRINT_BOOST_ID)) {
+                movement.addTransientModifier(new AttributeModifier(
+                        PLAYER_SPRINT_BOOST_ID, "Orsted player sprint boost", 0.30D,
+                        AttributeModifier.Operation.MULTIPLY_TOTAL));
+            }
+        } else {
+            movement.removeModifier(PLAYER_SPRINT_BOOST_ID);
+        }
     }
 
     public boolean isPlayerLikeRunning() {
