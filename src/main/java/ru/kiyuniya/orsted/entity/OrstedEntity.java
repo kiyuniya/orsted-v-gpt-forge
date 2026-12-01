@@ -59,6 +59,7 @@ import java.util.UUID;
 import ru.kiyuniya.orsted.ai.OrstedAwareness;
 import ru.kiyuniya.orsted.ai.OrstedAidSystem;
 import ru.kiyuniya.orsted.ai.OrstedAttentionSystem;
+import ru.kiyuniya.orsted.ai.OrstedSocialBrain;
 import ru.kiyuniya.orsted.data.OrstedConfig;
 import ru.kiyuniya.orsted.inventory.OrstedMenu;
 
@@ -103,6 +104,7 @@ public class OrstedEntity extends TamableAnimal {
     private final OrstedAwareness awareness = new OrstedAwareness(this);
     private final OrstedAidSystem aidSystem = new OrstedAidSystem(this);
     private final OrstedAttentionSystem attentionSystem = new OrstedAttentionSystem(this);
+    private final OrstedSocialBrain socialBrain = new OrstedSocialBrain(this);
 
     public OrstedEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
@@ -147,6 +149,10 @@ public class OrstedEntity extends TamableAnimal {
 
     public OrstedAwareness getAwareness() {
         return awareness;
+    }
+
+    public OrstedSocialBrain getSocialBrain() {
+        return socialBrain;
     }
 
     public OrstedReaction getCurrentReaction() {
@@ -456,6 +462,7 @@ public class OrstedEntity extends TamableAnimal {
             setPlayerLikeRunning(false);
         }
         awareness.tick();
+        socialBrain.tick();
         aidSystem.tick();
         attentionSystem.tick();
         tickReaction();
@@ -1049,6 +1056,7 @@ public class OrstedEntity extends TamableAnimal {
         tag.putBoolean("OrstedHasBedSpawn", hasBedSpawn);
         tag.putInt("OrstedRespawnProtectionTicks", respawnProtectionTicks);
         tag.putByte("OrstedMode", (byte) getMode().getId());
+        tag.put("OrstedSocial", socialBrain.save());
         if (hasBedSpawn) {
             tag.putLong("OrstedBedPos", bedSpawnPos.asLong());
             tag.putString("OrstedBedDimension", bedSpawnDimension);
@@ -1070,6 +1078,7 @@ public class OrstedEntity extends TamableAnimal {
                 ? OrstedMode.byId(Byte.toUnsignedInt(tag.getByte("OrstedMode")))
                 : (tag.getBoolean("OrstedManualStay") ? OrstedMode.PASSIVE : OrstedMode.ACTIVE);
         setMode(savedMode);
+        if (tag.contains("OrstedSocial")) socialBrain.load(tag.getCompound("OrstedSocial"));
         setInvulnerable(respawnProtectionTicks > 0);
         if (hasBedSpawn) {
             bedSpawnPos = BlockPos.of(tag.getLong("OrstedBedPos"));
