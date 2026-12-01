@@ -29,7 +29,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.TamableAnimal;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.item.ArmorItem;
@@ -951,7 +950,7 @@ public class OrstedEntity extends TamableAnimal {
             if (!container.canPlaceItem(slot, remainder)) continue;
             ItemStack current = container.getItem(slot);
             if (current.isEmpty()) {
-                int moved = Math.min(remainder.getCount(), container.getMaxStackSize(remainder));
+                int moved = Math.min(remainder.getCount(), container.getMaxStackSize());
                 ItemStack placed = remainder.copyWithCount(moved);
                 container.setItem(slot, placed);
                 remainder.shrink(moved);
