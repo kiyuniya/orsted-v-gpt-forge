@@ -4,6 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
@@ -39,6 +42,7 @@ import net.minecraftforge.network.NetworkHooks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import ru.kiyuniya.orsted.ai.PlayerLikeBrainGoal;
+import ru.kiyuniya.orsted.ai.OrstedAwareness;
 import ru.kiyuniya.orsted.data.OrstedConfig;
 import ru.kiyuniya.orsted.inventory.OrstedMenu;
 
@@ -47,6 +51,10 @@ import ru.kiyuniya.orsted.inventory.OrstedMenu;
  * а данные, нужные рендеру, синхронизируются обычными средствами Minecraft.
  */
 public class OrstedEntity extends TamableAnimal {
+    private static final EntityDataAccessor<Byte> DATA_REACTION =
+            SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Integer> DATA_REACTION_TICKS =
+            SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.INT);
     private static final int INVENTORY_SIZE = 18;
     private static final int MAX_FOOD = 20;
 
@@ -71,6 +79,7 @@ public class OrstedEntity extends TamableAnimal {
     private boolean playerLikeCrouching;
     private boolean playerLikeRunning;
     private boolean manualStay;
+    private final OrstedAwareness awareness = new OrstedAwareness(this);
 
     public OrstedEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
@@ -98,6 +107,41 @@ public class OrstedEntity extends TamableAnimal {
         // Один мозг управляет всем поведением: следование, поза, движение, прыжки и idle.
         // Мы намеренно не добавляем типичные FollowOwner/RandomStroll цели мобов.
         goalSelector.addGoal(0, new PlayerLikeBrainGoal(this));
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        entityData.define(DATA_REACTION, (byte) OrstedReaction.IDLE.getId());
+        entityData.define(DATA_REACTION_TICKS, 0);
+    }
+
+    public OrstedAwareness getAwareness() {
+        return awareness;
+    }
+
+    public OrstedReaction getCurrentReaction() {
+        return OrstedReaction.byId(Byte.toUnsignedInt(entityData.get(DATA_REACTION)));
+    }
+
+    public int getReactionTicks() {
+        return entityData.get(DATA_REACTION_TICKS);
+    }
+
+    /** Синхронизирует жест/мимику с клиента на сервере без отдельного сетевого пакета. */
+    public void setReactionFromAwareness(OrstedReaction reaction, int duration) {
+        if (level().isClientSide) return;
+        entityData.set(DATA_REACTION, (byte) reaction.getId());
+        entityData.set(DATA_REACTION_TICKS, Math.max(1, duration));
+    }
+
+    private void tickReaction() {
+        int remaining = getReactionTicks();
+        if (remaining > 0) {
+            entityData.set(DATA_REACTION_TICKS, remaining - 1);
+        } else if (getCurrentReaction() != OrstedReaction.IDLE) {
+            entityData.set(DATA_REACTION, (byte) OrstedReaction.IDLE.getId());
+        }
     }
 
     @Override
@@ -256,6 +300,7 @@ public class OrstedEntity extends TamableAnimal {
             level().playSound(null, blockPosition(), stack.getEatingSound(), SoundSource.NEUTRAL,
                     0.65F, 0.9F + random.nextFloat() * 0.2F);
             swing(InteractionHand.MAIN_HAND);
+            setReactionFromAwareness(OrstedReaction.HAPPY, 24);
         }
         stack.shrink(1);
         return true;
@@ -347,6 +392,8 @@ public class OrstedEntity extends TamableAnimal {
             return;
         }
 
+        awareness.tick();
+        tickReaction();
         updateFoodAndRegeneration();
         if (tickCount % 20 == 0) {
             autoEquipFromInventory();
