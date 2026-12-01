@@ -131,4 +131,19 @@ public final class OrstedWorldMemory extends SavedData {
         }
         return false;
     }
+    /**
+     * Разрешает строительство только в пустой безопасной клетке вне отмеченной
+     * игроком постройки. Используется короткими временными мостами при сопровождении.
+     */
+    public static boolean isSafeToBuild(ServerLevel level, BlockPos position) {
+        if (!level.hasChunkAt(position)) return false;
+        var state = level.getBlockState(position);
+        if (!state.isAir() && !state.canBeReplaced()) return false;
+        if (!state.getFluidState().isEmpty() || state.hasBlockEntity()) return false;
+
+        OrstedWorldMemory memory = get(level);
+        if (memory.isPlayerPlaced(position) || memory.isNearPlayerPlacedBlock(position, 2)) return false;
+        return !looksLikeBuiltArea(level, position, 2);
+    }
+
 }
