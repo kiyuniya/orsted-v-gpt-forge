@@ -46,6 +46,8 @@ public final class OrstedIndependentWorkGoal extends Goal {
     private int interruptTicks;
     private int localTicks;
     private boolean quietZone;
+    private boolean exploring;
+    private int explorationTicks;
     private boolean busy;
 
     public OrstedIndependentWorkGoal(OrstedEntity orsted) {
@@ -80,6 +82,14 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
         if (orsted.level().isClientSide || !(orsted.level() instanceof ServerLevel level)) return;
         localTicks++;
+        if (exploring) {
+            if (!orsted.getNavigation().isDone() && explorationTicks-- > 0) {
+                busy = true;
+                return;
+            }
+            exploring = false;
+            busy = false;
+        }
         if (localTicks % 20 == 0) {
             quietZone = OrstedContext.shouldStayQuiet(level, orsted.blockPosition());
             orsted.setPlayerLikeCrouching(quietZone);
@@ -142,14 +152,48 @@ public final class OrstedIndependentWorkGoal extends Goal {
             return;
         }
 
-        // Нет безопасной задачи — небольшая разведка неподалёку, а не бесцельная беготня по миру.
-        idleCooldown = 80 + orsted.getRandom().nextInt(80);
-        if (orsted.getOwner() != null && orsted.distanceToSqr(orsted.getOwner()) > 20.0D) {
-            Vec3 offset = new Vec3((orsted.getRandom().nextDouble() - 0.5D) * 8.0D,
-                    0.0D, (orsted.getRandom().nextDouble() - 0.5D) * 8.0D);
-            Vec3 destination = orsted.position().add(offset);
-            orsted.getNavigation().moveTo(destination.x, destination.y, destination.z, 0.75D);
+        // Нет срочной задачи — короткая безопасная разведка в пределах нескольких блоков.
+        idleCooldown = 35 + orsted.getRandom().nextInt(35);
+        BlockPos explorationPoint = findSafeExplorationPoint(level);
+        if (explorationPoint != null) {
+            orsted.setPlayerLikeRunning(false);
+            orsted.getNavigation().moveTo(explorationPoint.getX() + 0.5D,
+                    explorationPoint.getY(), explorationPoint.getZ() + 0.5D, 0.82D);
+            orsted.getLookControl().setLookAt(explorationPoint.getX() + 0.5D,
+                    explorationPoint.getY() + 1.0D, explorationPoint.getZ() + 0.5D);
+            exploring = true;
+            explorationTicks = 65;
+            busy = true;
         }
+    }
+
+    private BlockPos findSafeExplorationPoint(ServerLevel level) {
+        BlockPos origin = orsted.blockPosition();
+        for (int attempt = 0; attempt < 8; attempt++) {
+            int dx = orsted.getRandom().nextInt(9) - 4;
+            int dz = orsted.getRandom().nextInt(9) - 4;
+            if (dx == 0 && dz == 0) continue;
+
+            for (int dy = 2; dy >= -2; dy--) {
+                BlockPos feet = origin.offset(dx, dy, dz);
+                BlockPos floor = feet.below();
+                if (!level.hasChunkAt(feet) || !level.hasChunkAt(floor)) continue;
+                BlockState floorState = level.getBlockState(floor);
+                BlockState feetState = level.getBlockState(feet);
+                BlockState headState = level.getBlockState(feet.above());
+                if (floorState.blocksMotion() && !floorState.is(Blocks.MAGMA_BLOCK)
+                        && !floorState.is(Blocks.CAMPFIRE)
+                        && !floorState.is(Blocks.SOUL_CAMPFIRE)
+                        && feetState.getCollisionShape(level, feet).isEmpty()
+                        && headState.getCollisionShape(level, feet.above()).isEmpty()
+                        && feetState.getFluidState().isEmpty()
+                        && headState.getFluidState().isEmpty()
+                        && !OrstedWorldMemory.get(level).isNearPlayerPlacedBlock(feet, 2)) {
+                    return feet.immutable();
+                }
+            }
+        }
+        return null;
     }
 
     private void handleItemPickup() {
@@ -482,11 +526,14 @@ public final class OrstedIndependentWorkGoal extends Goal {
         targetBlock = null;
         targetContainer = null;
         mineTicks = 0;
+        exploring = false;
+        explorationTicks = 0;
         busy = false;
     }
 
     public boolean isBusy() {
-        return busy || targetItem != null || targetBlock != null || targetContainer != null;
+        return busy || targetItem != null || targetBlock != null || targetContainer != null
+                || (exploring && !orsted.getNavigation().isDone());
     }
 
     public void interruptForHit(int ticks) {
