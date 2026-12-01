@@ -76,7 +76,7 @@ public class OrstedEntity extends TamableAnimal {
         super(type, level);
         setCustomName(Component.literal("Орстед"));
         setCustomNameVisible(true);
-        setMaxUpStep(1.0F);
+        setMaxUpStep(0.6F);
         setPathfindingMalus(BlockPathTypes.LAVA, -1.0F);
         setPathfindingMalus(BlockPathTypes.DAMAGE_FIRE, -1.0F);
         setPathfindingMalus(BlockPathTypes.DANGER_FIRE, 8.0F);
