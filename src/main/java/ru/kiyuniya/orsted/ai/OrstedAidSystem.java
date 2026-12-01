@@ -43,9 +43,9 @@ public final class OrstedAidSystem {
         }
 
 
-        shareSurplus(owner, Items.TORCH, 4, 10);
-        shareSurplus(owner, Items.COBBLESTONE, 8, 24);
-        shareSurplus(owner, Items.OAK_PLANKS, 4, 16);
+        if (shareSurplus(owner, Items.TORCH, 4, 10)) return;
+        if (shareSurplus(owner, Items.COBBLESTONE, 8, 24)) return;
+        if (shareSurplus(owner, Items.OAK_PLANKS, 4, 16)) return;
         shareSurplus(owner, Items.COAL, 4, 12);
     }
 
@@ -107,9 +107,8 @@ public final class OrstedAidSystem {
     }
 
     private static void deliver(Player owner, ItemStack offered) {
-        owner.getInventory().add(offered);
-        if (!offered.isEmpty()) {
-            owner.drop(offered, false);
-        }
+        if (offered.isEmpty()) return;
+        // Предмет действительно появляется в мире рядом с игроком — его нужно подобрать.
+        owner.drop(offered, false);
     }
 }
