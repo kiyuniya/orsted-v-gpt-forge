@@ -2,6 +2,7 @@ package ru.kiyuniya.orsted.client.screen;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import ru.kiyuniya.orsted.inventory.OrstedMenu;
@@ -9,6 +10,8 @@ import ru.kiyuniya.orsted.entity.OrstedMode;
 
 /** Полноразмерный экран хранилища Орстеда и показателей владельца. */
 public final class OrstedScreen extends AbstractContainerScreen<OrstedMenu> {
+    private static final ResourceLocation VANILLA_SLOT_TEXTURE =
+            new ResourceLocation("minecraft", "textures/gui/container/generic_54.png");
     public OrstedScreen(OrstedMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         imageWidth = 230;
@@ -48,8 +51,8 @@ public final class OrstedScreen extends AbstractContainerScreen<OrstedMenu> {
             for (int column = 0; column < columns; column++) {
                 int left = x + column * 18;
                 int top = y + row * 18;
-                graphics.fill(left, top, left + 16, top + 16, 0xFF55555F);
-                graphics.fill(left + 1, top + 1, left + 15, top + 15, 0xFF292930);
+                // Берём штатную текстуру ячейки ванильного контейнера вместо самодельного квадрата.
+                graphics.blit(VANILLA_SLOT_TEXTURE, left, top, 7, 17, 18, 18);
             }
         }
     }
