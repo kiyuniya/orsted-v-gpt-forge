@@ -54,12 +54,12 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return orsted.isTame() && orsted.getMode() == OrstedMode.AUTONOMOUS;
+        return orsted.isTame() && orsted.getMode().isActive();
     }
 
     @Override
     public boolean canContinueToUse() {
-        return orsted.isAlive() && orsted.getMode() == OrstedMode.AUTONOMOUS;
+        return orsted.isAlive() && orsted.getMode().isActive();
     }
 
     @Override
@@ -152,17 +152,22 @@ public final class OrstedIndependentWorkGoal extends Goal {
     }
 
     private void handleItemPickup() {
-        busy = false;
+        busy = true;
+        double distanceSqr = orsted.distanceToSqr(targetItem);
+        orsted.setPlayerLikeRunning(distanceSqr > 16.0D);
         orsted.getLookControl().setLookAt(targetItem, 25.0F, 25.0F);
-        if (orsted.distanceToSqr(targetItem) <= 2.25D) {
+
+        // Подбирает предмет сразу при входе в стандартный радиус сбора ItemEntity.
+        if (distanceSqr <= 2.8D) {
             orsted.collectGroundItem(targetItem);
             targetItem = null;
+            orsted.setPlayerLikeRunning(false);
             orsted.getNavigation().stop();
             return;
         }
         repathTicks--;
         if (repathTicks <= 0 || orsted.getNavigation().isDone()) {
-            moveTo(targetItem, 1.0D);
+            moveTo(targetItem, distanceSqr > 36.0D ? 1.65D : 1.25D);
         }
     }
 
@@ -247,13 +252,30 @@ public final class OrstedIndependentWorkGoal extends Goal {
     }
 
     private boolean isUsefulContainerItem(ItemStack stack) {
+        if (stack.isEmpty()) return false;
         if (stack.isEdible()) return orsted.getFoodLevel() <= 16;
+        if (OrstedEntity.isUtilityTool(stack)) return true;
+
         ItemStackHandler storage = orsted.getInventory();
-        if (stack.is(Items.TORCH)) return countItem(storage, Items.TORCH) < 8;
-        if (stack.is(Items.COBBLESTONE)) return countItem(storage, Items.COBBLESTONE) < 32;
-        if (stack.is(Items.OAK_PLANKS)) return countItem(storage, Items.OAK_PLANKS) < 24;
-        if (stack.is(Items.COAL)) return countItem(storage, Items.COAL) < 16;
-        if (stack.is(Items.STICK)) return countItem(storage, Items.STICK) < 16;
+        if (stack.is(Items.TORCH)) return countItem(storage, Items.TORCH) < 24;
+        if (stack.is(Items.COBBLESTONE)) return countItem(storage, Items.COBBLESTONE) < 64;
+        if (stack.is(Items.OAK_PLANKS)) return countItem(storage, Items.OAK_PLANKS) < 64;
+        if (stack.is(Items.COAL) || stack.is(Items.CHARCOAL)) return countItem(storage, stack.getItem()) < 32;
+        if (stack.is(Items.STICK)) return countItem(storage, Items.STICK) < 32;
+        if (stack.is(Items.IRON_INGOT) || stack.is(Items.COPPER_INGOT)
+                || stack.is(Items.GOLD_INGOT) || stack.is(Items.DIAMOND)
+                || stack.is(Items.EMERALD) || stack.is(Items.STRING)
+                || stack.is(Items.LEATHER) || stack.is(Items.FLINT)) return true;
+
+        // Любые обычные строительные блоки и материалы блоков разрешены,
+        // но не блоки с собственным инвентарём/механизмами и не опасные блоки.
+        if (stack.getItem() instanceof net.minecraft.world.item.BlockItem blockItem) {
+            BlockState state = blockItem.getBlock().defaultBlockState();
+            return state.blocksMotion() && !state.hasBlockEntity()
+                    && !state.is(Blocks.CHEST) && !state.is(Blocks.BARREL)
+                    && !state.is(Blocks.TNT) && !state.is(Blocks.LAVA)
+                    && !state.is(Blocks.FIRE) && !state.is(Blocks.SOUL_FIRE);
+        }
         return false;
     }
 
@@ -276,14 +298,10 @@ public final class OrstedIndependentWorkGoal extends Goal {
                     BlockPos pos = origin.offset(dx, dy, dz);
                     if (!level.hasChunkAt(pos)) continue;
                     BlockState state = level.getBlockState(pos);
-                    boolean allowedBlock = state.is(net.minecraft.world.level.block.Blocks.CHEST)
-                            || state.is(net.minecraft.world.level.block.Blocks.TRAPPED_CHEST)
-                            || state.is(net.minecraft.world.level.block.Blocks.BARREL)
-                            || state.is(net.minecraft.world.level.block.Blocks.FURNACE)
-                            || state.is(net.minecraft.world.level.block.Blocks.BLAST_FURNACE)
-                            || state.is(net.minecraft.world.level.block.Blocks.SMOKER);
-                    if (!allowedBlock || !OrstedWorldMemory.isSafeToAccessContainer(level, pos)) continue;
+                    if (!state.hasBlockEntity() || !OrstedWorldMemory.isSafeToAccessContainer(level, pos)) continue;
 
+                    // Поддерживаются любые ванильные и модовые блоки, чей BlockEntity
+                    // реализует стандартный Container: сундуки, бочки, печи и аналоги.
                     BlockEntity blockEntity = level.getBlockEntity(pos);
                     if (!(blockEntity instanceof Container container) || !hasUsefulItem(container)) continue;
                     double distance = origin.distSqr(pos);
@@ -310,9 +328,11 @@ public final class OrstedIndependentWorkGoal extends Goal {
     }
 
     private ItemEntity findUsefulGroundItem() {
+        AABB searchArea = new AABB(orsted.blockPosition()).inflate(12.0D, 6.0D, 12.0D);
         List<ItemEntity> items = orsted.level().getEntitiesOfClass(ItemEntity.class,
-                new AABB(orsted.blockPosition()).inflate(9.0D),
-                item -> item.isAlive() && orsted.canStoreItem(item.getItem()));
+                searchArea, item -> item.isAlive()
+                        && isUsefulContainerItem(item.getItem())
+                        && orsted.canStoreItem(item.getItem()));
         return items.stream().min(Comparator.comparingDouble(orsted::distanceToSqr)).orElse(null);
     }
 
@@ -366,7 +386,8 @@ public final class OrstedIndependentWorkGoal extends Goal {
     }
 
     private boolean isStillValidResource(ServerLevel level, BlockPos pos) {
-        if (!level.hasChunkAt(pos) || quietZone) return false;
+        if (!level.hasChunkAt(pos) || quietZone
+                || !OrstedWorldMemory.isSafeToHarvest(level, pos)) return false;
         BlockState state = level.getBlockState(pos);
         return state.is(BlockTags.LOGS) || state.is(net.minecraft.world.level.block.Blocks.STONE)
                 || state.is(net.minecraft.world.level.block.Blocks.COAL_ORE)
