@@ -80,6 +80,7 @@ public class OrstedEntity extends TamableAnimal {
     private int ownerAfkTicks;
     private boolean ownerWasCrouching;
     private int respawnProtectionTicks;
+    private int activityInterruptTicks;
     private boolean wasOnGround = true;
     private boolean playerLikeCrouching;
     private boolean playerLikeRunning;
@@ -408,6 +409,11 @@ public class OrstedEntity extends TamableAnimal {
             return;
         }
 
+        if (activityInterruptTicks > 0) {
+            activityInterruptTicks--;
+            getNavigation().stop();
+            setPlayerLikeRunning(false);
+        }
         awareness.tick();
         aidSystem.tick();
         attentionSystem.tick();
@@ -462,13 +468,25 @@ public class OrstedEntity extends TamableAnimal {
         }
     }
 
+    /** Определяет, занят ли Орстед следованием, движением или автономной задачей. */
     public boolean isWorkBusy() {
-        return independentWorkGoal != null && independentWorkGoal.isBusy();
+        if (independentWorkGoal != null && independentWorkGoal.isBusy()) return true;
+        if (!getNavigation().isDone() || isSprinting()) return true;
+        if (getMode() == OrstedMode.FOLLOW && getOwner() instanceof Player owner) {
+            return owner.getDeltaMovement().horizontalDistanceSqr() > 0.001D;
+        }
+        return false;
+    }
+
+    public int getActivityInterruptTicks() {
+        return activityInterruptTicks;
     }
 
     public void interruptCurrentWork(int ticks) {
+        activityInterruptTicks = Math.max(activityInterruptTicks, ticks);
         if (independentWorkGoal != null) independentWorkGoal.interruptForHit(ticks);
         getNavigation().stop();
+        setPlayerLikeRunning(false);
     }
 
     /** Сохраняет предметы, добытые автономными задачами. */
