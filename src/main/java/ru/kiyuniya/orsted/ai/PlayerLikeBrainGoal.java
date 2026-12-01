@@ -109,7 +109,7 @@ public final class PlayerLikeBrainGoal extends Goal {
         Vec3 ownerMotion = owner.getDeltaMovement();
         double ownerSpeed = ownerMotion.horizontalDistance();
         double distanceSqr = orsted.distanceToSqr(owner);
-        boolean ownerMovedOrLooked = updateOwnerActivity(owner);
+        updateOwnerActivity(owner);
         boolean ownerAfk = ownerStillTicks >= 20 * 7;
 
         boolean mimicCrouch = owner.isCrouching() && distanceSqr <= 144.0D;
@@ -132,7 +132,7 @@ public final class PlayerLikeBrainGoal extends Goal {
                 || owner.isSleeping() || owner.isFallFlying() || owner.isPassenger();
 
         // Активные задачи уступают сопровождению при движении владельца или большой дистанции.
-        boolean ownerMoving = ownerSpeed > 0.012D || ownerMovedOrLooked;
+        boolean ownerMoving = ownerSpeed > 0.012D;
         boolean mustFollow = distanceSqr > 36.0D
                 || (ownerMoving && distanceSqr > 7.0D)
                 || ownerBusy;
