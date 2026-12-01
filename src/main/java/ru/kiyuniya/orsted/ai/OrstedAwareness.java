@@ -66,6 +66,33 @@ public final class OrstedAwareness {
         }
     }
 
+    /** Внешний сигнал от звукового события: Орстед оценивает громкость, расстояние и категорию звука. */
+    public void onSoundHeard(Vec3 soundPosition, net.minecraft.sounds.SoundSource source, float volume) {
+        if (soundPosition == null || source == null || volume < 0.22F) return;
+        double distanceSqr = orsted.distanceToSqr(soundPosition);
+        if (distanceSqr > 256.0D || distanceSqr < 2.25D || eventCooldown > 0) return;
+
+        OrstedReaction reaction;
+        int duration;
+        if (source == net.minecraft.sounds.SoundSource.HOSTILE) {
+            reaction = OrstedReaction.ALERT;
+            duration = 34;
+        } else if (source == net.minecraft.sounds.SoundSource.PLAYERS) {
+            reaction = OrstedReaction.LISTENING;
+            duration = 26;
+        } else if (source == net.minecraft.sounds.SoundSource.BLOCKS && volume >= 0.55F) {
+            reaction = OrstedReaction.CURIOUS;
+            duration = 24;
+        } else if (source == net.minecraft.sounds.SoundSource.NEUTRAL && volume >= 0.7F) {
+            reaction = OrstedReaction.STARTLED;
+            duration = 20;
+        } else {
+            return;
+        }
+
+        react(reaction, duration, soundPosition);
+    }
+
     /** Внешний сигнал: кто-то получил урон поблизости. */
     public void onNearbyHurt(LivingEntity victim) {
         if (victim == null || !victim.isAlive()) return;
