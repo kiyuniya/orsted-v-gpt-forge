@@ -118,6 +118,7 @@ public final class OrstedEvents {
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getAwareness().onOwnerInteraction(event.getTarget(), player);
             if (observer.getOwner() == player) {
+                observer.getEnvironmentBrain().onOwnerInteractEntity(player, event.getTarget());
                 if (event.getTarget() == observer) {
                     observer.getSocialBrain().onOwnerPat();
                 } else {
@@ -135,6 +136,7 @@ public final class OrstedEvents {
         AABB area = event.getTarget().getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             if (observer.getOwner() != player) continue;
+            observer.getEnvironmentBrain().onOwnerInteractEntity(player, event.getTarget());
             if (event.getTarget() == observer) {
                 observer.getSocialBrain().onOwnerPat();
             } else {
@@ -152,6 +154,7 @@ public final class OrstedEvents {
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             if (observer.getOwner() == player) {
                 observer.getAwareness().onOwnerWorldAction(event.getPos(), true);
+                observer.getEnvironmentBrain().onOwnerWorldAction(player, event.getPos(), true);
                 observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.BLOCK_PLACE, 0.8D);
             }
         }
@@ -280,6 +283,7 @@ public final class OrstedEvents {
         AABB area = player.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             if (observer.getOwner() == player) {
+                observer.getEnvironmentBrain().onOwnerFocusBlock(player, event.getPos());
                 observer.getSocialBrain().onOwnerFocusedAt(Vec3.atCenterOf(event.getPos()));
             }
         }
@@ -292,6 +296,8 @@ public final class OrstedEvents {
         AABB area = player.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             if (observer.getOwner() == player) {
+                observer.getEnvironmentBrain().onOwnerFocusBlock(player, event.getPos());
+                observer.getEnvironmentBrain().onOwnerWorldAction(player, event.getPos(), false);
                 observer.getSocialBrain().onOwnerFocusedAt(Vec3.atCenterOf(event.getPos()));
                 observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.BLOCK_BREAK, 0.3D);
             }
