@@ -1,6 +1,7 @@
 package ru.kiyuniya.orsted.data;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.LongArrayTag;
 import net.minecraft.server.level.ServerLevel;
@@ -81,7 +82,7 @@ public final class OrstedWorldMemory extends SavedData {
                     if (state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST)
                             || state.is(Blocks.BARREL) || state.is(Blocks.CRAFTING_TABLE)
                             || state.is(Blocks.FURNACE) || state.is(Blocks.BLAST_FURNACE)
-                            || state.is(Blocks.SMOKER) || state.is(Blocks.BED)
+                            || state.is(Blocks.SMOKER) || state.is(BlockTags.BEDS)
                             || state.is(Blocks.OAK_DOOR) || state.is(Blocks.IRON_DOOR)
                             || state.is(Blocks.OAK_TRAPDOOR) || state.is(Blocks.GLASS)
                             || state.is(Blocks.GLASS_PANE) || state.is(Blocks.LANTERN)
