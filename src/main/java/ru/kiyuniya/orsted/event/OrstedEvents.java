@@ -13,6 +13,8 @@ import net.minecraftforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import net.minecraftforge.event.entity.item.ItemTossEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -21,6 +23,7 @@ import ru.kiyuniya.orsted.OrstedMod;
 import ru.kiyuniya.orsted.data.OrstedConfig;
 import ru.kiyuniya.orsted.entity.OrstedEntity;
 import ru.kiyuniya.orsted.entity.OrstedReaction;
+import ru.kiyuniya.orsted.ai.OrstedSocialBrain;
 import ru.kiyuniya.orsted.ai.OrstedContext;
 import ru.kiyuniya.orsted.data.OrstedWorldMemory;
 
@@ -58,6 +61,9 @@ public final class OrstedEvents {
         AABB area = victim.getBoundingBox().inflate(14.0D, 7.0D, 14.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getAwareness().onNearbyHurt(victim);
+            if (observer.getOwner() == victim) {
+                observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.OWNER_HURT, 2.0D);
+            }
         }
     }
 
@@ -94,6 +100,13 @@ public final class OrstedEvents {
         if (!(player.level() instanceof ServerLevel level)) return;
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getAwareness().onOwnerInteraction(event.getTarget(), player);
+            if (observer.getOwner() == player) {
+                if (event.getTarget() == observer) {
+                    observer.getSocialBrain().onOwnerPat();
+                } else {
+                    observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.ENTITY_INTERACT);
+                }
+            }
         }
     }
 
@@ -106,6 +119,7 @@ public final class OrstedEvents {
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             if (observer.getOwner() == player) {
                 observer.getAwareness().onOwnerWorldAction(event.getPos(), true);
+                observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.BLOCK_PLACE, 0.8D);
             }
         }
     }
@@ -131,6 +145,9 @@ public final class OrstedEvents {
         AABB area = new AABB(event.getPos()).inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getAwareness().onOwnerWorldAction(event.getPos(), false);
+            if (observer.getOwner() == player) {
+                observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.BLOCK_BREAK, 0.8D);
+            }
         }
     }
 
@@ -141,6 +158,7 @@ public final class OrstedEvents {
         AABB area = player.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getAwareness().onOwnerJump(player);
+            if (observer.getOwner() == player) observer.getSocialBrain().onJump();
         }
     }
 
@@ -151,7 +169,10 @@ public final class OrstedEvents {
                 || !(healed.level() instanceof ServerLevel level)) return;
         AABB area = healed.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
-            if (observer.getOwner() == healed) observer.getAwareness().onOwnerHeal(healed);
+            if (observer.getOwner() == healed) {
+                observer.getAwareness().onOwnerHeal(healed);
+                observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.OWNER_HEALED, 1.2D);
+            }
         }
     }
 
@@ -161,7 +182,10 @@ public final class OrstedEvents {
                 || player.level().isClientSide || !(player.level() instanceof ServerLevel level)) return;
         AABB area = player.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
-            if (observer.getOwner() == player) observer.getAwareness().onOwnerFinishedFood(player);
+            if (observer.getOwner() == player) {
+                observer.getAwareness().onOwnerFinishedFood(player);
+                observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.FOOD_FINISHED, 0.8D);
+            }
         }
     }
 
@@ -172,7 +196,59 @@ public final class OrstedEvents {
                 || !(wearer.level() instanceof ServerLevel level)) return;
         AABB area = wearer.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
-            if (observer.getOwner() == wearer) observer.getAwareness().onOwnerEquipmentChanged(wearer);
+            if (observer.getOwner() == wearer) {
+                observer.getAwareness().onOwnerEquipmentChanged(wearer);
+                observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.ENTITY_INTERACT, 0.5D);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerTossItem(ItemTossEvent event) {
+        Player player = event.getPlayer();
+        if (player.level().isClientSide || !(player.level() instanceof ServerLevel level)) return;
+        ItemEntity item = event.getEntity();
+        AABB area = item.getBoundingBox().inflate(10.0D, 5.0D, 10.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getOwner() == player) {
+                observer.getSocialBrain().onOwnerDroppedItem(item);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerPickupItem(EntityItemPickupEvent event) {
+        Player player = event.getEntity();
+        if (player.level().isClientSide || !(player.level() instanceof ServerLevel level)) return;
+        AABB area = player.getBoundingBox().inflate(10.0D, 5.0D, 10.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getOwner() == player) {
+                observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.ITEM_PICKUP, 0.7D);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        Player player = event.getEntity();
+        if (player.level().isClientSide || !(player.level() instanceof ServerLevel level)) return;
+        AABB area = player.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getOwner() == player) {
+                observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.ENTITY_INTERACT, 0.65D);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        Player player = event.getEntity();
+        if (player.level().isClientSide || !(player.level() instanceof ServerLevel level)) return;
+        AABB area = player.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getOwner() == player) {
+                observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.BLOCK_BREAK, 0.3D);
+            }
         }
     }
 
