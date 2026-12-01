@@ -38,6 +38,8 @@ public final class OrstedSocialBrain {
         ITEM_PICKUP,
         BLOCK_PLACE,
         BLOCK_BREAK,
+        BLOCK_INTERACT,
+        ITEM_USE,
         ENTITY_INTERACT,
         FOOD_FINISHED,
         OWNER_HURT,
@@ -79,6 +81,15 @@ public final class OrstedSocialBrain {
     private int playfulAffinity = 20;
     private int cooperationAffinity = 20;
     private int quietTicks;
+    private OwnerState ownerState = OwnerState.EXPLORING;
+
+    public enum OwnerState {
+        RESTING, PLAYFUL, TRAVELLING, WORKING, BUSY, DISTRESSED, EXPLORING
+    }
+
+    public OwnerState getOwnerState() {
+        return ownerState;
+    }
 
     public OrstedSocialBrain(OrstedEntity orsted) {
         this.orsted = orsted;
@@ -106,6 +117,7 @@ public final class OrstedSocialBrain {
         }
 
         boolean menuOpen = owner.containerMenu != owner.inventoryMenu;
+        ownerState = inferOwnerState(owner, menuOpen);
         if (menuOpen != previousMenuOpen) {
             record(menuOpen ? Signal.MENU_OPEN : Signal.MENU_CLOSE, 0.7D);
             previousMenuOpen = menuOpen;
@@ -210,6 +222,15 @@ public final class OrstedSocialBrain {
     }
 
     /** Реакция на непосредственное поглаживание/дружелюбное взаимодействие ПКМ. */
+    /** Владелец указывает на объект взаимодействием: Орстед разделяет направление внимания. */
+    public void onOwnerFocusedAt(Vec3 position) {
+        if (position == null) return;
+        if (orsted.distanceToSqr(position) <= 256.0D) {
+            orsted.getLookControl().setLookAt(position.x, position.y, position.z);
+            onSignal(Signal.BLOCK_INTERACT, 0.9D);
+        }
+    }
+
     public void onOwnerPat() {
         onSignal(Signal.ORSTED_PATTED, 1.4D);
     }
@@ -288,6 +309,7 @@ public final class OrstedSocialBrain {
         int gifts = count(Signal.ITEM_GIFT, 100);
         int friendlyTouches = count(Signal.ORSTED_PATTED, 90);
         int cooperation = count(Signal.BLOCK_PLACE, 90) + count(Signal.BLOCK_BREAK, 90)
+                + count(Signal.BLOCK_INTERACT, 90) + count(Signal.ITEM_USE, 90)
                 + count(Signal.ITEM_PICKUP, 90) + count(Signal.ENTITY_INTERACT, 90);
 
         double warmth = trust * 0.012D + playfulAffinity * 0.018D;
@@ -312,7 +334,7 @@ public final class OrstedSocialBrain {
             case JUMP -> 0.55D;
             case EYE_CONTACT, ENTITY_INTERACT, ORSTED_PATTED -> 0.6D;
             case ITEM_GIFT -> 0.85D;
-            case BLOCK_PLACE, BLOCK_BREAK, ITEM_PICKUP -> 0.55D;
+            case BLOCK_PLACE, BLOCK_BREAK, BLOCK_INTERACT, ITEM_USE, ITEM_PICKUP -> 0.55D;
             case FOOD_FINISHED, OWNER_HEALED -> 0.5D;
             default -> 0.0D;
         };
@@ -323,7 +345,10 @@ public final class OrstedSocialBrain {
         if (signal == Signal.EYE_CONTACT || signal == Signal.ENTITY_INTERACT
                 || signal == Signal.ORSTED_PATTED) utility.merge(Response.WAVE, signalBoost, Double::sum);
         if (signal == Signal.BLOCK_PLACE || signal == Signal.BLOCK_BREAK
-                || signal == Signal.ITEM_PICKUP) utility.merge(Response.CURIOUS, signalBoost, Double::sum);
+                || signal == Signal.BLOCK_INTERACT || signal == Signal.ITEM_USE
+                || signal == Signal.ITEM_PICKUP) {
+            utility.merge(Response.CURIOUS, signalBoost, Double::sum);
+        }
         if (signal == Signal.FOOD_FINISHED || signal == Signal.OWNER_HEALED) {
             utility.merge(Response.HAPPY, signalBoost, Double::sum);
         }
@@ -417,6 +442,30 @@ public final class OrstedSocialBrain {
         if (orsted.distanceToSqr(owner) > 144.0D) return false;
         return !OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition())
                 && quietTicks <= 0;
+    }
+
+    private OwnerState inferOwnerState(Player owner, boolean menuOpen) {
+        if (OrstedContext.isOwnerInCriticalCondition(owner) || owner.hurtTime > 0) {
+            return OwnerState.DISTRESSED;
+        }
+        if (menuOpen || owner.isUsingItem() || owner.isSleeping()
+                || owner.isPassenger() || owner.isFallFlying()) {
+            return OwnerState.BUSY;
+        }
+        if (owner.isSprinting() || owner.getDeltaMovement().horizontalDistanceSqr() > 0.045D) {
+            return OwnerState.TRAVELLING;
+        }
+        if (count(Signal.BLOCK_PLACE, 70) + count(Signal.BLOCK_BREAK, 70)
+                + count(Signal.BLOCK_INTERACT, 70) >= 3) {
+            return OwnerState.WORKING;
+        }
+        if (count(Signal.CROUCH_TOGGLE, 55) >= 2 || count(Signal.JUMP, 65) >= 2) {
+            return OwnerState.PLAYFUL;
+        }
+        if (owner.getDeltaMovement().horizontalDistanceSqr() < 0.0008D) {
+            return OwnerState.RESTING;
+        }
+        return OwnerState.EXPLORING;
     }
 
     private void record(Signal signal, double strength) {
