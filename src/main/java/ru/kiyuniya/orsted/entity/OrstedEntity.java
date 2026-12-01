@@ -109,6 +109,7 @@ public class OrstedEntity extends TamableAnimal {
         setCustomName(Component.literal("Орстед"));
         setCustomNameVisible(true);
         setMaxUpStep(0.6F);
+        getNavigation().setCanFloat(true);
         setPathfindingMalus(BlockPathTypes.LAVA, -1.0F);
         setPathfindingMalus(BlockPathTypes.DAMAGE_FIRE, -1.0F);
         setPathfindingMalus(BlockPathTypes.DANGER_FIRE, 8.0F);
@@ -478,7 +479,7 @@ public class OrstedEntity extends TamableAnimal {
     private void updateCrouchPose() {
         if (isPassenger() || getPose() == Pose.SLEEPING || isFallFlying()) return;
 
-        boolean swimming = isInWater() || isVisuallySwimming();
+        boolean swimming = isInWater();
         setSwimming(swimming);
         if (swimming) {
             setShiftKeyDown(false);
