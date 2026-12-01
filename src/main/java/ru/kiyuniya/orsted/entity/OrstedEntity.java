@@ -257,9 +257,10 @@ public class OrstedEntity extends TamableAnimal {
 
         if (!held.isEmpty()) {
             boolean accepted = receiveOfferedItem(held.copyWithCount(1));
-            if (accepted && !player.getAbilities().instabuild) {
-                held.shrink(1);
-            } else if (!accepted) {
+            if (accepted) {
+                socialBrain.onSignal(OrstedSocialBrain.Signal.ITEM_GIFT, 1.5D);
+                if (!player.getAbilities().instabuild) held.shrink(1);
+            } else {
                 player.displayClientMessage(Component.literal("В инвентаре Орстеда нет места."), true);
             }
             return InteractionResult.CONSUME;
