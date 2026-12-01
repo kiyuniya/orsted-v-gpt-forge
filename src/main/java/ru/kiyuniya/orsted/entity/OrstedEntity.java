@@ -57,6 +57,7 @@ import net.minecraft.world.phys.Vec3;
 import ru.kiyuniya.orsted.ai.PlayerLikeBrainGoal;
 import java.util.UUID;
 import ru.kiyuniya.orsted.ai.OrstedAwareness;
+import ru.kiyuniya.orsted.ai.OrstedEnvironmentBrain;
 import ru.kiyuniya.orsted.ai.OrstedAidSystem;
 import ru.kiyuniya.orsted.ai.OrstedAttentionSystem;
 import ru.kiyuniya.orsted.ai.OrstedSocialBrain;
@@ -102,6 +103,7 @@ public class OrstedEntity extends TamableAnimal {
     private boolean playerLikeRunning;
     private PlayerLikeBrainGoal brainGoal;
     private final OrstedAwareness awareness = new OrstedAwareness(this);
+    private final OrstedEnvironmentBrain environmentBrain = new OrstedEnvironmentBrain(this);
     private final OrstedAidSystem aidSystem = new OrstedAidSystem(this);
     private final OrstedAttentionSystem attentionSystem = new OrstedAttentionSystem(this);
     private final OrstedSocialBrain socialBrain = new OrstedSocialBrain(this);
@@ -149,6 +151,17 @@ public class OrstedEntity extends TamableAnimal {
 
     public OrstedAwareness getAwareness() {
         return awareness;
+    }
+
+    public OrstedEnvironmentBrain getEnvironmentBrain() {
+        return environmentBrain;
+    }
+
+    /** Позиция сохранённой кровати, если она существует в текущем измерении. */
+    public BlockPos getSavedBedPosition() {
+        if (!hasBedSpawn || !bedSpawnDimension.equals(level().dimension().location().toString())) return null;
+        if (!level().hasChunkAt(bedSpawnPos) || !level().getBlockState(bedSpawnPos).is(BlockTags.BEDS)) return null;
+        return bedSpawnPos;
     }
 
     public OrstedSocialBrain getSocialBrain() {
@@ -463,6 +476,7 @@ public class OrstedEntity extends TamableAnimal {
             setPlayerLikeRunning(false);
         }
         awareness.tick();
+        environmentBrain.tick();
         socialBrain.tick();
         aidSystem.tick();
         attentionSystem.tick();
