@@ -152,7 +152,7 @@ public final class OrstedMenu extends AbstractContainerMenu {
         @Override public boolean hasItem() { return !getItem().isEmpty(); }
         @Override public boolean mayPlace(ItemStack stack) {
             if (equipmentSlot == EquipmentSlot.MAINHAND || equipmentSlot == EquipmentSlot.OFFHAND)
-                return OrstedEntity.isAllowedCompanionItem(stack);
+                return OrstedEntity.isUtilityTool(stack);
             return stack.getItem() instanceof ArmorItem armor && armor.getEquipmentSlot() == equipmentSlot;
         }
         @Override public int getMaxStackSize() { return 1; }
