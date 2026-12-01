@@ -70,8 +70,8 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
     @Override
     public void tick() {
-        if (interruptTicks > 0) {
-            interruptTicks--;
+        if (interruptTicks > 0 || orsted.getActivityInterruptTicks() > 0) {
+            if (interruptTicks > 0) interruptTicks--;
             busy = false;
             orsted.getNavigation().stop();
             return;
@@ -81,6 +81,8 @@ public final class OrstedIndependentWorkGoal extends Goal {
         localTicks++;
         if (localTicks % 20 == 0) {
             quietZone = OrstedContext.shouldStayQuiet(level, orsted.blockPosition());
+            orsted.setPlayerLikeCrouching(quietZone);
+            if (quietZone) orsted.setPlayerLikeRunning(false);
         }
 
         // Крафт простых заготовок делается из собственного запаса, без расходования вещей игрока.
@@ -332,8 +334,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
     }
 
     private boolean isStillValidResource(ServerLevel level, BlockPos pos) {
-        if (!level.hasChunkAt(pos) || !OrstedWorldMemory.isSafeToHarvest(level, pos)
-                || OrstedContext.shouldStayQuiet(level, pos)) return false;
+        if (!level.hasChunkAt(pos) || quietZone) return false;
         BlockState state = level.getBlockState(pos);
         return state.is(BlockTags.LOGS) || state.is(net.minecraft.world.level.block.Blocks.STONE)
                 || state.is(net.minecraft.world.level.block.Blocks.COAL_ORE)
@@ -479,7 +480,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
     }
 
     public boolean isBusy() {
-        return busy || targetBlock != null || targetContainer != null;
+        return busy || targetItem != null || targetBlock != null || targetContainer != null;
     }
 
     public void interruptForHit(int ticks) {
