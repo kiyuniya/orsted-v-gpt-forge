@@ -27,8 +27,8 @@ public final class OrstedConfig {
                 .define("enableRespawn", true);
         ALLOW_CHEST_FOOD_SEARCH = BUILDER.comment("Разрешить старой системе искать еду в сундуках. По умолчанию выключено.")
                 .define("allowChestFoodSearch", false);
-        ALLOW_AUTONOMOUS_CONTAINER_ACCESS = BUILDER.comment("Разрешить автономному Орстеду брать только полезные предметы из незащищённых сундуков, бочек и готовые результаты печей. По умолчанию выключено, чтобы не трогать частные запасы.")
-                .define("allowAutonomousContainerAccess", false);
+        ALLOW_AUTONOMOUS_CONTAINER_ACCESS = BUILDER.comment("Разрешить активному Орстеду читать стандартные контейнеры и безопасно забирать полезные материалы. Контейнеры в распознанных постройках пропускаются.")
+                .define("allowAutonomousContainerAccess", true);
         FOOD_DRAIN_INTERVAL = BUILDER.comment("Интервал в тиках между расходом еды во время движения.")
                 .defineInRange("foodDrainInterval", 100, 20, 2400);
         REGENERATION_INTERVAL = BUILDER.comment("Интервал в тиках между восстановлением 1 HP.")
