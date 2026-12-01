@@ -111,6 +111,34 @@ public final class OrstedAwareness {
                 30, Vec3.atCenterOf(position));
     }
 
+    /** Владелец подпрыгнул: Орстед коротко переводит взгляд и отвечает жестом. */
+    public void onOwnerJump(Player player) {
+        if (ambientCooldown > 0 || player == null) return;
+        ambientCooldown = 24;
+        react(OrstedReaction.INTERESTED, 18, player.position().add(0.0D, 1.2D, 0.0D));
+    }
+
+    /** Владелец восстановил здоровье. */
+    public void onOwnerHeal(LivingEntity healed) {
+        if (ambientCooldown > 0 || healed == null) return;
+        ambientCooldown = 32;
+        react(OrstedReaction.RELIEVED, 24, healed.getEyePosition());
+    }
+
+    /** Владелец завершил еду. */
+    public void onOwnerFinishedFood(Player player) {
+        if (ambientCooldown > 0 || player == null) return;
+        ambientCooldown = 36;
+        react(OrstedReaction.HAPPY, 22, player.getEyePosition());
+    }
+
+    /** Владелец сменил экипировку: короткое любопытное наблюдение. */
+    public void onOwnerEquipmentChanged(LivingEntity wearer) {
+        if (ambientCooldown > 0 || wearer == null) return;
+        ambientCooldown = 28;
+        react(OrstedReaction.CURIOUS, 20, wearer.getEyePosition());
+    }
+
     private void react(OrstedReaction reaction, int duration, Vec3 target) {
         if (eventCooldown > 0 && reaction.getPriority() < orsted.getCurrentReaction().getPriority()) {
             return;
