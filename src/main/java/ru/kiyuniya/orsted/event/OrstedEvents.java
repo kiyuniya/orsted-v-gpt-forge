@@ -54,7 +54,7 @@ public final class OrstedEvents {
             // Получив удар от игрока, Орстед всегда прерывает текущую задачу,
             // прекращает движение и показывает реакцию; ответного урона не наносит.
             orsted.interruptCurrentWork(80);
-            orsted.getSocialBrain().onOwnerHit();
+            if (orsted.getOwner() == attacker) orsted.getSocialBrain().onOwnerHit();
             orsted.setReactionFromAwareness(OrstedReaction.STARTLED, 36);
             orsted.getLookControl().setLookAt(attacker, 25.0F, 25.0F);
         }
