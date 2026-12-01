@@ -42,6 +42,12 @@ public final class OrstedAwareness {
         this.orsted = orsted;
     }
 
+    /** Пока есть активная цель наблюдения, sensory layer имеет приоритет над взглядом за владельцем. */
+    public boolean isActivelyObserving() {
+        return watchTicks > 0
+                && (watchedEntity != null || watchedBlock != null || watchedPosition != null);
+    }
+
     public void tick() {
         if (orsted.level().isClientSide || !orsted.isAlive()) {
             return;
