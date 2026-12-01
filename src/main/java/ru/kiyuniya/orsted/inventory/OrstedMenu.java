@@ -16,7 +16,7 @@ import net.minecraftforge.items.SlotItemHandler;
 import ru.kiyuniya.orsted.entity.OrstedEntity;
 import ru.kiyuniya.orsted.init.ModMenus;
 
-/** Полноценное хранилище из 27 ячеек, четыре слота брони, две руки и инвентарь владельца. */
+/** Полноценное хранилище из 36 ячеек, четыре слота брони, две руки и инвентарь владельца. */
 public final class OrstedMenu extends AbstractContainerMenu {
     private static final int EQUIPMENT_SLOTS = 6;
     private static final int STORAGE_SLOTS = 36;
