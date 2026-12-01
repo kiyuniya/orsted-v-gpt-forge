@@ -19,7 +19,7 @@ import ru.kiyuniya.orsted.init.ModMenus;
 /** Полноценное хранилище из 27 ячеек, четыре слота брони, две руки и инвентарь владельца. */
 public final class OrstedMenu extends AbstractContainerMenu {
     private static final int EQUIPMENT_SLOTS = 6;
-    private static final int STORAGE_SLOTS = 27;
+    private static final int STORAGE_SLOTS = 36;
     private static final int NPC_SLOTS = EQUIPMENT_SLOTS + STORAGE_SLOTS;
     private final OrstedEntity orsted;
     private int ownerHealthTenths = 200;
@@ -55,6 +55,11 @@ public final class OrstedMenu extends AbstractContainerMenu {
                 addSlot(new SlotItemHandler(handler, row * 9 + column,
                         8 + column * 18, 18 + row * 18));
             }
+        }
+        // Девять быстрых слотов Орстеда — отдельная строка, как хотбар игрока.
+        for (int column = 0; column < 9; column++) {
+            addSlot(new SlotItemHandler(handler, 27 + column,
+                    8 + column * 18, 78));
         }
 
         // Инвентарь владельца.
