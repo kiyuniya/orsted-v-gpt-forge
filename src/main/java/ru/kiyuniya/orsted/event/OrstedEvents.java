@@ -8,6 +8,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.living.LivingDrownEvent;
 import net.minecraftforge.event.entity.living.LivingHealEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingEquipmentChangeEvent;
@@ -62,9 +63,23 @@ public final class OrstedEvents {
         if (!(victim.level() instanceof ServerLevel level)) return;
         AABB area = victim.getBoundingBox().inflate(14.0D, 7.0D, 14.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            observer.getEnvironmentBrain().onDamage(victim, event.getSource());
             observer.getAwareness().onNearbyHurt(victim);
             if (observer.getOwner() == victim) {
                 observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.OWNER_HURT, 2.0D);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onNearbyDrowning(LivingDrownEvent event) {
+        LivingEntity victim = event.getEntity();
+        if (!(victim.level() instanceof ServerLevel level)) return;
+        AABB area = victim.getBoundingBox().inflate(14.0D, 8.0D, 14.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            observer.getEnvironmentBrain().onDrowning(victim);
+            if (observer.getOwner() == victim) {
+                observer.getAwareness().onNearbyHurt(victim);
             }
         }
     }
