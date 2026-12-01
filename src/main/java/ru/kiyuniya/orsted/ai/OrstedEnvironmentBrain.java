@@ -111,9 +111,11 @@ public final class OrstedEnvironmentBrain {
                 }
             } else if (!preparedBoatWasUsed && preparedBoat.getPassengers().isEmpty()) {
                 pendingBoatTicks++;
-                // Если владелец не воспользовался лодкой и ушёл, Орстед забирает её,
-                // возвращая предмет в собственный инвентарь. Неиспользованная лодка
-                // не остаётся бесхозной посреди берега.
+                // Даём владельцу возможность воспользоваться лодкой. Орстед ждёт у берега,
+                // а не уходит вплавь и не бросает подготовленный транспорт.
+                orsted.getNavigation().stop();
+                orsted.setPlayerLikeRunning(false);
+                orsted.getLookControl().setLookAt(preparedBoat, 25.0F, 25.0F);
                 if (pendingBoatTicks > 120 && owner.distanceToSqr(preparedBoat) > 100.0D) {
                     ItemStack boatItem = new ItemStack(Items.OAK_BOAT);
                     if (orsted.storeItemFromWork(boatItem)) {
@@ -121,8 +123,10 @@ public final class OrstedEnvironmentBrain {
                         preparedBoat = null;
                         pendingBoatTicks = 0;
                         orsted.setReactionFromAwareness(OrstedReaction.NOD, 18);
+                        return false;
                     }
                 }
+                return true;
             }
         }
 
@@ -143,7 +147,9 @@ public final class OrstedEnvironmentBrain {
                     pendingBoatTicks = 0;
                     preparedBoatWasUsed = false;
                     orsted.setReactionFromAwareness(OrstedReaction.INTERESTED, 30);
-                    return false;
+                    orsted.getNavigation().stop();
+                    orsted.getLookControl().setLookAt(preparedBoat, 25.0F, 25.0F);
+                    return true;
                 }
 
                 // Ресурсов нет: Орстед не повторяет бесполезную попытку каждый тик.
@@ -338,6 +344,13 @@ public final class OrstedEnvironmentBrain {
                 .min(Comparator.comparingDouble(this::environmentInterest))
                 .orElse(null);
 
+        if (target instanceof Boat boat) {
+            orsted.getLookControl().setLookAt(boat, 25.0F, 25.0F);
+            orsted.setReactionFromAwareness(boat.getPassengers().isEmpty()
+                    ? OrstedReaction.CURIOUS : OrstedReaction.INTERESTED, 24);
+            return;
+        }
+
         if (target instanceof Monster monster) {
             orsted.getLookControl().setLookAt(monster, 25.0F, 25.0F);
             orsted.setReactionFromAwareness(OrstedReaction.ALERT, 26);
@@ -386,6 +399,7 @@ public final class OrstedEnvironmentBrain {
     private boolean isEnvironmentInteresting(Entity entity) {
         double distance = orsted.distanceToSqr(entity);
         if (entity instanceof Monster) return distance <= 18.0D * 18.0D;
+        if (entity instanceof Boat) return distance <= 12.0D * 12.0D;
         if (entity instanceof Player) return distance <= 10.0D * 10.0D;
         if (entity instanceof Villager || entity instanceof Animal) return distance <= 9.0D * 9.0D;
         return entity instanceof ItemEntity && distance <= 5.0D * 5.0D;
@@ -394,6 +408,7 @@ public final class OrstedEnvironmentBrain {
     private double environmentInterest(Entity entity) {
         double distance = orsted.distanceToSqr(entity);
         if (entity instanceof Monster) return distance * 0.55D;
+        if (entity instanceof Boat) return distance * 0.72D;
         if (entity instanceof Villager) return distance * 0.8D;
         if (entity instanceof Animal) return distance;
         return distance * 1.2D;
@@ -438,6 +453,8 @@ public final class OrstedEnvironmentBrain {
         if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)) return 5;
         if (state.is(Blocks.WATER) || state.is(Blocks.ICE)
                 || state.is(Blocks.PACKED_ICE) || state.is(Blocks.BLUE_ICE)) return 6;
+        if (state.is(Blocks.SAND) || state.is(Blocks.RED_SAND)
+                || state.is(Blocks.GRAVEL) || state.is(Blocks.SNOW_BLOCK)) return 7;
         if (state.is(Blocks.CACTUS) || state.is(Blocks.COBWEB)
                 || state.is(Blocks.DRIPSTONE_BLOCK)) return 7;
         return Integer.MAX_VALUE;
