@@ -70,8 +70,17 @@ public final class PlayerLikeBrainGoal extends Goal {
         // Поза повторяет shift владельца. В AFK Орстед сам устраивается рядом.
         boolean mimicShift = owner.isCrouching() && nearEnoughToMirror;
         boolean afkShift = ownerAfk && distanceSqr <= 9.0D;
-        orsted.setPlayerLikeCrouching(mimicShift || afkShift || orsted.isManualStayRequested());
+        boolean manualStay = orsted.isManualStayRequested();
+        orsted.setPlayerLikeCrouching(mimicShift || afkShift || manualStay);
         ownerWasCrouching = owner.isCrouching();
+
+        // Ручной режим ожидания — это действительно остановка, а не просто поза shift.
+        if (manualStay) {
+            orsted.getNavigation().stop();
+            orsted.setPlayerLikeRunning(false);
+            orsted.getLookControl().setLookAt(owner, 30.0F, 35.0F);
+            return;
+        }
 
         Vec3 ownerMotion = owner.getDeltaMovement();
         double ownerSpeed = Math.sqrt(ownerMotion.x * ownerMotion.x + ownerMotion.z * ownerMotion.z);
@@ -134,7 +143,7 @@ public final class PlayerLikeBrainGoal extends Goal {
             orsted.setYRot(rotlerp(orsted.getYRot(), yaw, 18.0F));
             orsted.setYBodyRot(orsted.getYRot());
         } else if (distanceSqr < 9.0D) {
-            orsted.setYBodyRot(rotlerp(orsted.yBodyRot, owner.getYRot(), 8.0F));
+            orsted.setYBodyRot(rotlerp(orsted.getYRot(), owner.getYRot(), 8.0F));
         }
     }
 
