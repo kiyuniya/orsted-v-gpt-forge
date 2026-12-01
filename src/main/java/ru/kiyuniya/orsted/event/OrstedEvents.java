@@ -8,6 +8,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.living.LivingHealEvent;
+import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
@@ -66,6 +67,30 @@ public final class OrstedEvents {
         if (!(player.level() instanceof ServerLevel level)) return;
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getAwareness().onOwnerInteraction(event.getTarget(), player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerPlaceBlock(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getEntity() instanceof Player player) || player.level().isClientSide
+                || !(player.level() instanceof ServerLevel level)) return;
+        AABB area = new AABB(event.getPos()).inflate(12.0D, 6.0D, 12.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getOwner() == player) {
+                observer.getAwareness().onOwnerWorldAction(event.getPos(), true);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerFall(LivingFallEvent event) {
+        if (!(event.getEntity() instanceof Player player) || player.level().isClientSide
+                || !(player.level() instanceof ServerLevel level)) return;
+        AABB area = player.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getOwner() == player) {
+                observer.getAwareness().onOwnerFall(player, event.getDistance());
+            }
         }
     }
 
