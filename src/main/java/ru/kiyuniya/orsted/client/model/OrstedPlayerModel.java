@@ -52,7 +52,10 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
         }
 
         float reactionWeight = Mth.clamp(entity.getReactionTicks() / 18.0F, 0.0F, 1.0F);
-        if (reactionWeight <= 0.0F) return;
+        if (reactionWeight <= 0.0F) {
+            syncOuterSkinLayers();
+            return;
+        }
 
         float wave = Mth.sin(ageInTicks * 0.42F);
         switch (entity.getCurrentReaction()) {
@@ -134,5 +137,20 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
             default -> {
             }
         }
+        syncOuterSkinLayers();
+    }
+
+    /**
+     * PlayerModel копирует внешний слой до дополнительных процедурных поправок.
+     * Повторно синхронизируем его после анимации, чтобы шляпа, куртка,
+     * рукава и штанины двигались вместе с основными частями скина.
+     */
+    private void syncOuterSkinLayers() {
+        hat.copyFrom(head);
+        jacket.copyFrom(body);
+        leftSleeve.copyFrom(leftArm);
+        rightSleeve.copyFrom(rightArm);
+        leftPants.copyFrom(leftLeg);
+        rightPants.copyFrom(rightLeg);
     }
 }
