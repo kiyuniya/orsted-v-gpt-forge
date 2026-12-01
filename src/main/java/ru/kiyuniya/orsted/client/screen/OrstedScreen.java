@@ -32,6 +32,7 @@ public final class OrstedScreen extends AbstractContainerScreen<OrstedMenu> {
 
         // Те же пиксели ячеек, что использует стандартный инвентарь игрока.
         graphics.blit(INVENTORY_TEXTURE, x, y + 8, 0, 83, 176, 58);
+        graphics.blit(INVENTORY_TEXTURE, x, y + 70, 0, 142, 176, 18);
         graphics.blit(INVENTORY_TEXTURE, x, y + 152, 0, 83, 176, 83);
 
         // Область экипировки использует штатные слот-спрайты ванильного экрана.
