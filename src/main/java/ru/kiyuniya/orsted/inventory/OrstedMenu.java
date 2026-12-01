@@ -41,8 +41,8 @@ public final class OrstedMenu extends AbstractContainerMenu {
             addSlot(new EquipmentSlotView(orsted, EquipmentSlot.CHEST, 188, 36));
             addSlot(new EquipmentSlotView(orsted, EquipmentSlot.LEGS, 188, 54));
             addSlot(new EquipmentSlotView(orsted, EquipmentSlot.FEET, 188, 72));
-            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.MAINHAND, 188, 98));
-            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.OFFHAND, 206, 98));
+            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.MAINHAND, 188, 108));
+            addSlot(new EquipmentSlotView(orsted, EquipmentSlot.OFFHAND, 206, 108));
         } else {
             for (int i = 0; i < 4; i++) addSlot(new Slot(new SimpleContainer(1), 0, 188, 18 + i * 18));
             addSlot(new Slot(new SimpleContainer(1), 0, 188, 98));
@@ -91,6 +91,8 @@ public final class OrstedMenu extends AbstractContainerMenu {
     }
 
     public int getFoodLevel() { return orsted == null ? 20 : orsted.getFoodLevel(); }
+    public float getOrstedHealth() { return orsted == null ? 0.0F : orsted.getHealth(); }
+    public float getOrstedMaxHealth() { return orsted == null ? 20.0F : orsted.getMaxHealth(); }
     public float getSaturationLevel() { return orsted == null ? 5.0F : orsted.getSaturationLevel(); }
     public int getOwnerHealthTenths() { return ownerHealthTenths; }
     public int getOwnerMaxHealthTenths() { return ownerMaxHealthTenths; }
