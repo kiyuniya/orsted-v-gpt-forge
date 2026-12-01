@@ -78,7 +78,7 @@ public final class PlayerLikeBrainGoal extends Goal {
         if (manualStay) {
             orsted.getNavigation().stop();
             orsted.setPlayerLikeRunning(false);
-            orsted.getLookControl().setLookAt(owner, 30.0F, 35.0F);
+            lookAtOwnerIfFree(owner, 30.0F, 35.0F);
             return;
         }
 
@@ -140,7 +140,7 @@ public final class PlayerLikeBrainGoal extends Goal {
                 repathTicks = 8;
             }
 
-            orsted.getLookControl().setLookAt(owner, 25.0F, 30.0F);
+            lookAtOwnerIfFree(owner, 25.0F, 30.0F);
             updatePlayerLikeJump(owner, ownerMotion);
         }
 
@@ -201,7 +201,14 @@ public final class PlayerLikeBrainGoal extends Goal {
         orsted.getNavigation().moveTo(destination.x, destination.y, destination.z, speed);
     }
 
+    private void lookAtOwnerIfFree(Player owner, float yawLimit, float pitchLimit) {
+        if (!orsted.getAwareness().isActivelyObserving()) {
+            orsted.getLookControl().setLookAt(owner, yawLimit, pitchLimit);
+        }
+    }
+
     private void updateIdleGaze(Player owner) {
+        if (orsted.getAwareness().isActivelyObserving()) return;
         idleLookTicks--;
         if (idleLookTicks <= 0) {
             idleLookTicks = 35 + orsted.getRandom().nextInt(55);
@@ -219,6 +226,7 @@ public final class PlayerLikeBrainGoal extends Goal {
         orsted.setPlayerLikeCrouching(false);
         orsted.setPlayerLikeRunning(false);
         orsted.getNavigation().stop();
+        if (orsted.getAwareness().isActivelyObserving()) return;
         idleLookTicks--;
         if (idleLookTicks <= 0) {
             idleLookTicks = 30 + orsted.getRandom().nextInt(70);
