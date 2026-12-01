@@ -6,6 +6,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.living.LivingHealEvent;
+import net.minecraftforge.event.entity.living.LivingEquipmentChangeEvent;
+import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -71,6 +75,48 @@ public final class OrstedEvents {
         AABB area = new AABB(event.getPos()).inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getAwareness().onOwnerWorldAction(event.getPos(), false);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onNearbyJump(LivingEvent.LivingJumpEvent event) {
+        if (!(event.getEntity() instanceof Player player) || player.level().isClientSide
+                || !(player.level() instanceof ServerLevel level)) return;
+        AABB area = player.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            observer.getAwareness().onOwnerJump(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerHeal(LivingHealEvent event) {
+        LivingEntity healed = event.getEntity();
+        if (!(healed instanceof Player) || healed.level().isClientSide
+                || !(healed.level() instanceof ServerLevel level)) return;
+        AABB area = healed.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getOwner() == healed) observer.getAwareness().onOwnerHeal(healed);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerFinishFood(LivingEntityUseItemEvent.Finish event) {
+        if (!(event.getEntity() instanceof Player player) || !event.getItem().isEdible()
+                || player.level().isClientSide || !(player.level() instanceof ServerLevel level)) return;
+        AABB area = player.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getOwner() == player) observer.getAwareness().onOwnerFinishedFood(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerEquipmentChanged(LivingEquipmentChangeEvent event) {
+        LivingEntity wearer = event.getEntity();
+        if (!(wearer instanceof Player) || wearer.level().isClientSide
+                || !(wearer.level() instanceof ServerLevel level)) return;
+        AABB area = wearer.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getOwner() == wearer) observer.getAwareness().onOwnerEquipmentChanged(wearer);
         }
     }
 }
