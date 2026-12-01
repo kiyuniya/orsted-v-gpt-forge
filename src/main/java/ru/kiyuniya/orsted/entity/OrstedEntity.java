@@ -532,6 +532,11 @@ public class OrstedEntity extends TamableAnimal {
                 || !getNavigation().isDone() || isSprinting();
     }
 
+    /** True only while an autonomous task is actively running, not during ordinary follow navigation. */
+    public boolean isPerformingAutonomousTask() {
+        return brainGoal != null && brainGoal.isDoingWork();
+    }
+
     public int getActivityInterruptTicks() {
         return activityInterruptTicks;
     }
