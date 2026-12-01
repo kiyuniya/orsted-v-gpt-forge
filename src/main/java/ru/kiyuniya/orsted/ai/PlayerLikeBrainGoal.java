@@ -31,6 +31,8 @@ public final class PlayerLikeBrainGoal extends Goal {
     private int idleLookTicks;
     private int jumpCooldown;
     private boolean ownerWasCrouching;
+    private int sculkScanCooldown;
+    private boolean stealthZone;
 
     public PlayerLikeBrainGoal(OrstedEntity orsted) {
         this.orsted = orsted;
@@ -57,6 +59,17 @@ public final class PlayerLikeBrainGoal extends Goal {
 
     @Override
     public void tick() {
+        if (orsted.getActivityInterruptTicks() > 0) {
+            orsted.getNavigation().stop();
+            orsted.setPlayerLikeRunning(false);
+            return;
+        }
+        if (sculkScanCooldown <= 0) {
+            stealthZone = OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition());
+            sculkScanCooldown = 20;
+        } else {
+            sculkScanCooldown--;
+        }
         if (orsted.getMode() == OrstedMode.AUTONOMOUS) {
             orsted.getNavigation().stop();
             orsted.setPlayerLikeRunning(false);
@@ -78,7 +91,7 @@ public final class PlayerLikeBrainGoal extends Goal {
         boolean mimicShift = owner.isCrouching() && nearEnoughToMirror;
         boolean afkShift = ownerAfk && distanceSqr <= 9.0D;
         boolean manualStay = orsted.isManualStayRequested();
-        boolean stealthShift = OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition());
+        boolean stealthShift = stealthZone;
         orsted.setPlayerLikeCrouching(mimicShift || afkShift || manualStay || stealthShift);
         ownerWasCrouching = owner.isCrouching();
 
