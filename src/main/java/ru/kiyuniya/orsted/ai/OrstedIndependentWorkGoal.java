@@ -193,7 +193,25 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
     private void collectFromContainer(Container container) {
         int taken = 0;
+
+        // У печей готовый результат хранится в третьем слоте и может быть любым полезным продуктом плавки.
+        if (container instanceof AbstractFurnaceBlockEntity) {
+            ItemStack result = container.getItem(2);
+            if (!result.isEmpty() && isUsefulSmeltedResult(result)
+                    && orsted.canStoreItem(result.copyWithCount(Math.min(4, result.getCount())))) {
+                ItemStack output = container.removeItem(2, Math.min(4, result.getCount()));
+                if (!output.isEmpty() && orsted.storeItemFromWork(output)) {
+                    taken += output.getCount();
+                    container.setChanged();
+                } else if (!output.isEmpty()) {
+                    container.setItem(2, output);
+                    container.setChanged();
+                }
+            }
+        }
+
         for (int slot = 0; slot < container.getContainerSize() && taken < 6; slot++) {
+            if (container instanceof AbstractFurnaceBlockEntity && slot == 2) continue;
             ItemStack existing = container.getItem(slot);
             if (existing.isEmpty() || !isUsefulContainerItem(existing)) continue;
             if (!orsted.canStoreItem(existing.copyWithCount(1))) continue;
@@ -215,6 +233,14 @@ public final class OrstedIndependentWorkGoal extends Goal {
                 container.setChanged();
             }
         }
+    }
+
+    private boolean isUsefulSmeltedResult(ItemStack stack) {
+        return stack.isEdible() || stack.is(Items.IRON_INGOT) || stack.is(Items.GOLD_INGOT)
+                || stack.is(Items.COPPER_INGOT) || stack.is(Items.CHARCOAL)
+                || stack.is(Items.GLASS) || stack.is(Items.BRICK)
+                || stack.is(Items.STONE) || stack.is(Items.SMOOTH_STONE)
+                || stack.is(Items.BAKED_POTATO);
     }
 
     private boolean isUsefulContainerItem(ItemStack stack) {
@@ -397,46 +423,54 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
     private void craftBasicMaterials() {
         ItemStackHandler storage = orsted.getInventory();
-        if (countTag(storage, ItemTags.LOGS) > 0 && countItem(storage, Items.OAK_PLANKS) < 40) {
-            if (orsted.canStoreItem(new ItemStack(Items.OAK_PLANKS, 4))) {
-                for (int slot = 0; slot < storage.getSlots(); slot++) {
-                    ItemStack stack = storage.getStackInSlot(slot);
-                    if (stack.is(ItemTags.LOGS)) {
-                        storage.extractItem(slot, 1, false);
-                        storage.insertItem(slot, new ItemStack(Items.OAK_PLANKS, 4), false);
+
+        // 1 log -> 4 planks. Never consume an ingredient unless there is room for the output.
+        if (countTag(storage, ItemTags.LOGS) > 0 && countItem(storage, Items.OAK_PLANKS) < 40
+                && orsted.canStoreItem(new ItemStack(Items.OAK_PLANKS, 4))) {
+            for (int slot = 0; slot < storage.getSlots(); slot++) {
+                if (storage.getStackInSlot(slot).is(ItemTags.LOGS)) {
+                    ItemStack ingredient = storage.extractItem(slot, 1, false);
+                    if (!ingredient.isEmpty() && orsted.storeItemFromWork(new ItemStack(Items.OAK_PLANKS, 4))) {
                         busy = true;
                         orsted.setReactionFromAwareness(OrstedReaction.THINKING, 18);
                         return;
                     }
+                    if (!ingredient.isEmpty()) storage.insertItem(slot, ingredient, false);
                 }
             }
         }
 
+        // 2 planks -> 4 sticks.
         if (countItem(storage, Items.OAK_PLANKS) >= 2 && countItem(storage, Items.STICK) < 24
                 && orsted.canStoreItem(new ItemStack(Items.STICK, 4))) {
             for (int slot = 0; slot < storage.getSlots(); slot++) {
-                if (storage.getStackInSlot(slot).is(Items.OAK_PLANKS)
-                        && storage.getStackInSlot(slot).getCount() >= 2) {
-                    storage.extractItem(slot, 2, false);
-                    storage.insertItem(slot, new ItemStack(Items.STICK, 4), false);
-                    busy = true;
-                    orsted.setReactionFromAwareness(OrstedReaction.THINKING, 18);
-                    return;
+                ItemStack planks = storage.getStackInSlot(slot);
+                if (planks.is(Items.OAK_PLANKS) && planks.getCount() >= 2) {
+                    ItemStack ingredients = storage.extractItem(slot, 2, false);
+                    if (!ingredients.isEmpty() && orsted.storeItemFromWork(new ItemStack(Items.STICK, 4))) {
+                        busy = true;
+                        orsted.setReactionFromAwareness(OrstedReaction.THINKING, 18);
+                        return;
+                    }
+                    if (!ingredients.isEmpty()) storage.insertItem(slot, ingredients, false);
                 }
             }
         }
 
+        // 4 planks -> crafting table.
         if (countItem(storage, Items.OAK_PLANKS) >= 4
                 && countItem(storage, Items.CRAFTING_TABLE) == 0
                 && orsted.canStoreItem(new ItemStack(Items.CRAFTING_TABLE))) {
             for (int slot = 0; slot < storage.getSlots(); slot++) {
-                if (storage.getStackInSlot(slot).is(Items.OAK_PLANKS)
-                        && storage.getStackInSlot(slot).getCount() >= 4) {
-                    storage.extractItem(slot, 4, false);
-                    storage.insertItem(slot, new ItemStack(Items.CRAFTING_TABLE), false);
-                    busy = true;
-                    orsted.setReactionFromAwareness(OrstedReaction.THINKING, 18);
-                    return;
+                ItemStack planks = storage.getStackInSlot(slot);
+                if (planks.is(Items.OAK_PLANKS) && planks.getCount() >= 4) {
+                    ItemStack ingredients = storage.extractItem(slot, 4, false);
+                    if (!ingredients.isEmpty() && orsted.storeItemFromWork(new ItemStack(Items.CRAFTING_TABLE))) {
+                        busy = true;
+                        orsted.setReactionFromAwareness(OrstedReaction.THINKING, 18);
+                        return;
+                    }
+                    if (!ingredients.isEmpty()) storage.insertItem(slot, ingredients, false);
                 }
             }
         }
