@@ -8,6 +8,7 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
@@ -241,7 +242,8 @@ public final class OrstedCraftingSystem {
     private static boolean isDisallowedOutput(ItemStack stack) {
         return stack.isEmpty() || stack.getItem() instanceof SwordItem
                 || stack.getItem() instanceof BowItem || stack.getItem() instanceof CrossbowItem
-                || stack.getItem() instanceof TridentItem || stack.getItem() instanceof AxeItem;
+                || stack.getItem() instanceof TridentItem || stack.getItem() instanceof AxeItem
+                || stack.getItem() instanceof ShieldItem;
     }
 
     private static final class CraftingContextMenu extends AbstractContainerMenu {
