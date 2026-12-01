@@ -47,7 +47,9 @@ public final class OrstedSocialBrain {
         ORSTED_PATTED,
         ORSTED_HIT,
         MENU_OPEN,
-        MENU_CLOSE
+        MENU_CLOSE,
+        OWNER_APPROACH,
+        OWNER_DEPARTURE
     }
 
     private enum Response {
@@ -72,6 +74,7 @@ public final class OrstedSocialBrain {
     private boolean previousSprinting;
     private boolean previousMenuOpen;
     private int eyeContactTicks;
+    private double previousOwnerDistanceSqr = Double.NaN;
     private int socialCooldown;
     private int giftCooldown;
     private int crouchEchoTicks;
@@ -137,6 +140,14 @@ public final class OrstedSocialBrain {
         previousSprinting = sprinting;
 
         double distanceSqr = orsted.distanceToSqr(owner);
+        if (!Double.isNaN(previousOwnerDistanceSqr)) {
+            if (previousOwnerDistanceSqr > 9.0D && distanceSqr <= 4.0D) {
+                onSignal(Signal.OWNER_APPROACH, 0.85D);
+            } else if (previousOwnerDistanceSqr <= 4.0D && distanceSqr > 16.0D) {
+                onSignal(Signal.OWNER_DEPARTURE, 0.55D);
+            }
+        }
+        previousOwnerDistanceSqr = distanceSqr;
         boolean ownerLooksAtOrsted = distanceSqr <= 100.0D && isLookingAt(owner, orsted, 0.965D);
         if (ownerLooksAtOrsted) {
             eyeContactTicks++;
@@ -169,7 +180,7 @@ public final class OrstedSocialBrain {
         record(signal, strength);
 
         switch (signal) {
-            case CROUCH_TOGGLE, JUMP, EYE_CONTACT, ORSTED_PATTED, ITEM_GIFT -> {
+            case CROUCH_TOGGLE, JUMP, EYE_CONTACT, ORSTED_PATTED, ITEM_GIFT, OWNER_APPROACH -> {
                 trust = clamp(trust + 1, 0, 100);
                 playfulAffinity = clamp(playfulAffinity + 1, 0, 100);
             }
@@ -364,6 +375,8 @@ public final class OrstedSocialBrain {
             case JUMP -> 0.55D;
             case EYE_CONTACT, ENTITY_INTERACT, ORSTED_PATTED -> 0.6D;
             case ITEM_GIFT -> 0.85D;
+            case OWNER_APPROACH -> 0.45D;
+            case OWNER_DEPARTURE -> 0.15D;
             case BLOCK_PLACE, BLOCK_BREAK, BLOCK_INTERACT, ITEM_USE, ITEM_PICKUP -> 0.55D;
             case FOOD_FINISHED, OWNER_HEALED -> 0.5D;
             default -> 0.0D;
@@ -373,7 +386,11 @@ public final class OrstedSocialBrain {
         if (signal == Signal.JUMP) utility.merge(Response.PLAYFUL_HOP, signalBoost, Double::sum);
         if (signal == Signal.ITEM_GIFT) utility.merge(Response.GIFT_BACK, signalBoost, Double::sum);
         if (signal == Signal.EYE_CONTACT || signal == Signal.ENTITY_INTERACT
-                || signal == Signal.ORSTED_PATTED) utility.merge(Response.WAVE, signalBoost, Double::sum);
+                || signal == Signal.ORSTED_PATTED || signal == Signal.OWNER_APPROACH) {
+            utility.merge(Response.WAVE, signalBoost, Double::sum);
+            utility.merge(Response.NOD, signalBoost * 0.7D, Double::sum);
+        }
+        if (signal == Signal.OWNER_DEPARTURE) utility.merge(Response.LISTEN, signalBoost, Double::sum);
         if (signal == Signal.BLOCK_PLACE || signal == Signal.BLOCK_BREAK
                 || signal == Signal.BLOCK_INTERACT || signal == Signal.ITEM_USE
                 || signal == Signal.ITEM_PICKUP) {
