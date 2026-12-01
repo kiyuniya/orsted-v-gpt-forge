@@ -74,7 +74,7 @@ public class OrstedEntity extends TamableAnimal {
     private static final EntityDataAccessor<Byte> DATA_MODE =
             SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.BYTE);
     private static final UUID PLAYER_SPRINT_BOOST_ID = UUID.fromString("b2d45a4c-82a1-4eab-8d63-4f9b3d6a5c21");
-    private static final int INVENTORY_SIZE = 27;
+    private static final int INVENTORY_SIZE = 36;
     private static final int MAX_FOOD = 20;
 
     private final ItemStackHandler inventory = new ItemStackHandler(INVENTORY_SIZE) {
