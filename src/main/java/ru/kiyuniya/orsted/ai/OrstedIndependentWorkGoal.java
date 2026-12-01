@@ -7,7 +7,7 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.DiggerItem;
+import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -416,13 +416,13 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
     private ItemStack getMiningTool(BlockState state) {
         ItemStack main = orsted.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND);
-        if (main.getItem() instanceof DiggerItem && main.getDestroySpeed(state) > 1.0F) return main;
+        if (main.getItem() instanceof PickaxeItem && main.getDestroySpeed(state) > 1.0F) return main;
         return ItemStack.EMPTY;
     }
 
     private boolean hasPickaxe() {
         ItemStack main = orsted.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND);
-        return main.getItem() instanceof DiggerItem && main.getDestroySpeed(
+        return main.getItem() instanceof PickaxeItem && main.getDestroySpeed(
                 net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()) > 1.0F;
     }
 
