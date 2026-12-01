@@ -84,6 +84,8 @@ public final class OrstedSocialBrain {
     private int playfulAffinity = 20;
     private int cooperationAffinity = 20;
     private int quietTicks;
+    private int resentmentTicks;
+    private int apologyProgress;
     private long lastPatTick = -1L;
     private OwnerState ownerState = OwnerState.EXPLORING;
 
@@ -104,6 +106,7 @@ public final class OrstedSocialBrain {
         if (orsted.level().isClientSide || !orsted.isAlive()) return;
 
         if (socialCooldown > 0) socialCooldown--;
+        if (resentmentTicks > 0) resentmentTicks--;
         if (giftCooldown > 0) giftCooldown--;
         if (crouchEchoTicks > 0) crouchEchoTicks--;
         if (quietTicks > 0) quietTicks--;
@@ -179,6 +182,27 @@ public final class OrstedSocialBrain {
         if (signal == null || orsted.level().isClientSide) return;
         record(signal, strength);
 
+        // Обида не означает нападение: Орстед отходит и ждёт понятного примирения.
+        // Серия доброжелательных сигналов или прямой подарок снимают состояние быстрее.
+        if (resentmentTicks > 0) {
+            if (signal == Signal.CROUCH_TOGGLE || signal == Signal.JUMP
+                    || signal == Signal.ORSTED_PATTED) {
+                apologyProgress++;
+            } else if (signal == Signal.ITEM_GIFT) {
+                apologyProgress += 2;
+            }
+            if (apologyProgress >= 3) {
+                resentmentTicks = 0;
+                apologyProgress = 0;
+                trust = clamp(trust + 8, 0, 100);
+                orsted.setReactionFromAwareness(OrstedReaction.RELIEVED, 38);
+                queuedSignal = null;
+                queuedTicks = 0;
+                socialCooldown = 50;
+            }
+            return;
+        }
+
         switch (signal) {
             case CROUCH_TOGGLE, JUMP, EYE_CONTACT, ORSTED_PATTED, ITEM_GIFT, OWNER_APPROACH -> {
                 trust = clamp(trust + 1, 0, 100);
@@ -252,7 +276,18 @@ public final class OrstedSocialBrain {
 
     /** Реакция на причинённый Орстеду урон от владельца. */
     public void onOwnerHit() {
-        onSignal(Signal.ORSTED_HIT, 1.0D);
+        record(Signal.ORSTED_HIT, 1.0D);
+        trust = clamp(trust - 8, 0, 100);
+        resentmentTicks = Math.max(resentmentTicks, 20 * 20);
+        apologyProgress = 0;
+        queuedSignal = null;
+        queuedTicks = 0;
+        socialCooldown = 80;
+        orsted.setReactionFromAwareness(OrstedReaction.SAD, 46);
+    }
+
+    public boolean shouldAvoidOwner() {
+        return resentmentTicks > 0;
     }
 
     public boolean wantsCrouchEcho() {
@@ -481,6 +516,7 @@ public final class OrstedSocialBrain {
 
     private boolean canRespond(Player owner) {
         if (owner == null || !owner.isAlive() || owner.level() != orsted.level()) return false;
+        if (resentmentTicks > 0) return false;
         if (orsted.getMode() == OrstedMode.PASSIVE || orsted.isPerformingAutonomousTask()) return false;
         if (owner.containerMenu != owner.inventoryMenu || owner.isUsingItem()
                 || owner.isSleeping() || owner.isPassenger() || owner.isFallFlying()
@@ -582,6 +618,7 @@ public final class OrstedSocialBrain {
         tag.putInt("PlayfulAffinity", playfulAffinity);
         tag.putInt("CooperationAffinity", cooperationAffinity);
         tag.putInt("GiftCooldown", giftCooldown);
+        tag.putInt("ResentmentTicks", resentmentTicks);
         return tag;
     }
 
@@ -590,5 +627,7 @@ public final class OrstedSocialBrain {
         playfulAffinity = clamp(tag.getInt("PlayfulAffinity"), 0, 100);
         cooperationAffinity = clamp(tag.getInt("CooperationAffinity"), 0, 100);
         giftCooldown = Math.max(0, tag.getInt("GiftCooldown"));
+        resentmentTicks = Math.max(0, Math.min(20 * 60, tag.getInt("ResentmentTicks")));
+        apologyProgress = 0;
     }
 }
