@@ -78,6 +78,11 @@ public final class OrstedIndependentWorkGoal extends Goal {
         }
 
         if (orsted.level().isClientSide || !(orsted.level() instanceof ServerLevel level)) return;
+
+        // Защита владельца важнее любой добычи: при реальной угрозе бросает маршрут
+        // работы и быстро возвращается к игроку. Самостоятельная добыча возобновится позже.
+        if (handleOwnerEmergency()) return;
+
         localTicks++;
         if (localTicks % 20 == 0) {
             quietZone = OrstedContext.shouldStayQuiet(level, orsted.blockPosition());
@@ -86,7 +91,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
         }
 
         // Используем настоящие рецепты мира на собственном хранилище.
-        if (localTicks % 100 == 0 && OrstedCraftingSystem.craftOne(orsted, level)) {
+        if (localTicks % 40 == 0 && OrstedCraftingSystem.craftOne(orsted, level)) {
             busy = true;
             return;
         }
@@ -120,13 +125,13 @@ public final class OrstedIndependentWorkGoal extends Goal {
         // Сначала подбирает выпавшее полезное, затем проверяет контейнеры и ресурсы.
         targetItem = findUsefulGroundItem();
         if (targetItem != null) {
-            moveTo(targetItem, 1.0D);
+            moveTo(targetItem, 1.55D);
             return;
         }
 
         targetContainer = findUsefulContainer(level);
         if (targetContainer != null) {
-            moveTo(targetContainer, 0.9D);
+            moveTo(targetContainer, 1.15D);
             return;
         }
 
@@ -137,12 +142,12 @@ public final class OrstedIndependentWorkGoal extends Goal {
             ItemStack tool = getMiningTool(state);
             float speed = Math.max(0.5F, tool.getDestroySpeed(state));
             requiredMineTicks = Math.max(12, Math.min(160, (int) Math.ceil(hardness * 30.0F / speed)));
-            moveTo(targetBlock, 0.9D);
+            moveTo(targetBlock, 1.12D);
             return;
         }
 
         // Нет безопасной задачи — небольшая разведка неподалёку, а не бесцельная беготня по миру.
-        idleCooldown = 80 + orsted.getRandom().nextInt(80);
+        idleCooldown = 20 + orsted.getRandom().nextInt(25);
         if (orsted.getOwner() != null && orsted.distanceToSqr(orsted.getOwner()) > 20.0D) {
             Vec3 offset = new Vec3((orsted.getRandom().nextDouble() - 0.5D) * 8.0D,
                     0.0D, (orsted.getRandom().nextDouble() - 0.5D) * 8.0D);
@@ -151,18 +156,60 @@ public final class OrstedIndependentWorkGoal extends Goal {
         }
     }
 
+    private boolean handleOwnerEmergency() {
+        if (!(orsted.getOwner() instanceof net.minecraft.world.entity.player.Player owner)
+                || !owner.isAlive() || owner.level() != orsted.level()) {
+            return false;
+        }
+
+        net.minecraft.world.entity.LivingEntity attacker = owner.getLastHurtByMob();
+        boolean ownerThreatened = attacker != null && attacker.isAlive()
+                && attacker.level() == owner.level()
+                && owner.distanceToSqr(attacker) <= 144.0D;
+
+        if (!ownerThreatened) {
+            return false;
+        }
+
+        busy = true;
+        targetItem = null;
+        targetContainer = null;
+        targetBlock = null;
+        mineTicks = 0;
+        orsted.setReactionFromAwareness(OrstedReaction.ALERT, 30);
+
+        Vec3 motion = owner.getDeltaMovement();
+        Vec3 retreatDirection = new Vec3(motion.x, 0.0D, motion.z);
+        if (retreatDirection.lengthSqr() > 0.0004D) {
+            retreatDirection = retreatDirection.normalize();
+        } else {
+            retreatDirection = new Vec3(0.0D, 0.0D, 1.0D).yRot(-owner.getYRot() * ((float)Math.PI / 180.0F));
+        }
+
+        // Сопровождает владельца сзади, не идёт навстречу угрозе.
+        Vec3 safePosition = owner.position().subtract(retreatDirection.scale(1.8D));
+        orsted.setPlayerLikeRunning(true);
+        orsted.getLookControl().setLookAt(attacker, 25.0F, 25.0F);
+        if (orsted.distanceToSqr(safePosition) > 4.0D || orsted.getNavigation().isDone()) {
+            orsted.getNavigation().moveTo(safePosition.x, safePosition.y, safePosition.z, 1.7D);
+        }
+        return true;
+    }
+
     private void handleItemPickup() {
-        busy = false;
+        busy = true;
+        orsted.setPlayerLikeRunning(orsted.distanceToSqr(targetItem) > 16.0D);
         orsted.getLookControl().setLookAt(targetItem, 25.0F, 25.0F);
-        if (orsted.distanceToSqr(targetItem) <= 2.25D) {
+        if (orsted.distanceToSqr(targetItem) <= 3.0D) {
             orsted.collectGroundItem(targetItem);
             targetItem = null;
+            orsted.setPlayerLikeRunning(false);
             orsted.getNavigation().stop();
             return;
         }
         repathTicks--;
         if (repathTicks <= 0 || orsted.getNavigation().isDone()) {
-            moveTo(targetItem, 1.0D);
+            moveTo(targetItem, 1.55D);
         }
     }
 
