@@ -15,7 +15,7 @@ public final class ModEntities {
 
     public static final RegistryObject<EntityType<OrstedEntity>> ORSTED = ENTITY_TYPES.register("orsted",
             () -> EntityType.Builder.of(OrstedEntity::new, MobCategory.CREATURE)
-                    .sized(0.62F, 1.92F)
+                    .sized(0.6F, 1.8F)
                     .clientTrackingRange(10)
                     .updateInterval(3)
                     .build("orsted:orsted"));
