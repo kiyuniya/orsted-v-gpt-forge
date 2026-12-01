@@ -19,29 +19,16 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
-import net.minecraft.world.entity.ai.goal.FollowOwnerGoal;
-import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
-import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.AxeItem;
-import net.minecraft.world.item.BowItem;
-import net.minecraft.world.item.CrossbowItem;
-import net.minecraft.world.item.SwordItem;
-import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.ShearsItem;
 import net.minecraft.world.item.FishingRodItem;
-import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -51,16 +38,12 @@ import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.network.NetworkHooks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
-import ru.kiyuniya.orsted.ai.LookForFoodGoal;
-import ru.kiyuniya.orsted.ai.ForageBerriesGoal;
-import ru.kiyuniya.orsted.ai.SearchChestForFoodGoal;
-import ru.kiyuniya.orsted.ai.CollectNearbyItemsGoal;
+import ru.kiyuniya.orsted.ai.PlayerLikeBrainGoal;
 import ru.kiyuniya.orsted.data.OrstedConfig;
 import ru.kiyuniya.orsted.inventory.OrstedMenu;
-import ru.kiyuniya.orsted.item.OrstedCloakItem;
 
 /**
- * Орстед — приручаемый NPC-напарник. Игровая логика находится только на сервере,
+ * Орстед — NPC, который имитирует визуальную модель и поведение игрока. Игровая логика находится только на сервере,
  * а данные, нужные рендеру, синхронизируются обычными средствами Minecraft.
  */
 public class OrstedEntity extends TamableAnimal {
@@ -85,6 +68,8 @@ public class OrstedEntity extends TamableAnimal {
     private boolean ownerWasCrouching;
     private int respawnProtectionTicks;
     private boolean wasOnGround = true;
+    private boolean playerLikeCrouching;
+    private boolean playerLikeRunning;
 
     public OrstedEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
@@ -102,24 +87,16 @@ public class OrstedEntity extends TamableAnimal {
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 50.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.31D)
+                .add(Attributes.MOVEMENT_SPEED, 0.10D)
                 .add(Attributes.FOLLOW_RANGE, 32.0D)
-                .add(Attributes.KNOCKBACK_RESISTANCE, 0.25D);
+                .add(Attributes.KNOCKBACK_RESISTANCE, 0.0D);
     }
 
     @Override
     protected void registerGoals() {
-        goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new AvoidEntityGoal<>(this, Monster.class, 7.0F, 1.05D, 1.3D));
-        goalSelector.addGoal(2, new SitWhenOrderedToGoal(this));
-        goalSelector.addGoal(3, new FollowOwnerGoal(this, 1.15D, 5.0F, 2.0F, false));
-        goalSelector.addGoal(4, new LookForFoodGoal(this));
-        goalSelector.addGoal(5, new ForageBerriesGoal(this));
-        goalSelector.addGoal(6, new SearchChestForFoodGoal(this));
-        goalSelector.addGoal(7, new CollectNearbyItemsGoal(this));
-        goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 0.85D));
-        goalSelector.addGoal(9, new LookAtPlayerGoal(this, Player.class, 8.0F));
-        goalSelector.addGoal(10, new RandomLookAroundGoal(this));
+        // Один мозг управляет всем поведением: следование, поза, движение, прыжки и idle.
+        // Мы намеренно не добавляем типичные FollowOwner/RandomStroll цели мобов.
+        goalSelector.addGoal(0, new PlayerLikeBrainGoal(this));
     }
 
     @Override
@@ -160,25 +137,18 @@ public class OrstedEntity extends TamableAnimal {
         }
 
         if (!isTame()) {
-            if (held.isEmpty()) {
-                player.displayClientMessage(Component.literal("Орстед внимательно смотрит на вас."), true);
-                return InteractionResult.CONSUME;
-            }
-            if (!isSupportedGift(held)) {
-                player.displayClientMessage(Component.literal("Орстед не принимает этот предмет."), true);
-                return InteractionResult.CONSUME;
-            }
-            boolean accepted = receiveOfferedItem(held.copyWithCount(1));
-            if (!accepted) {
-                player.displayClientMessage(Component.literal("В инвентаре Орстеда нет места."), true);
+            // Единственный предмет приручения — иглобрюх.
+            if (!held.is(Items.PUFFERFISH)) {
+                player.displayClientMessage(Component.literal("Орстед не спешит доверять незнакомцу. Ему нужен иглобрюх."), true);
                 return InteractionResult.CONSUME;
             }
             tame(player);
             setOrderedToSit(false);
+            playerLikeCrouching = false;
             if (!player.getAbilities().instabuild) {
                 held.shrink(1);
             }
-            player.displayClientMessage(Component.literal("Орстед признал вас своим напарником."), false);
+            player.displayClientMessage(Component.literal("Орстед принял иглобрюха и теперь следует за вами."), false);
             return InteractionResult.CONSUME;
         }
 
@@ -251,16 +221,9 @@ public class OrstedEntity extends TamableAnimal {
                 || stack.getItem() instanceof FishingRodItem);
     }
 
+    /** После приручения Орстед принимает любые непустые предметы. */
     public static boolean isAllowedCompanionItem(ItemStack stack) {
-        if (stack.isEmpty()) {
-            return false;
-        }
-        return !(stack.getItem() instanceof SwordItem
-                || stack.getItem() instanceof BowItem
-                || stack.getItem() instanceof CrossbowItem
-                || stack.getItem() instanceof TridentItem
-                || stack.getItem() instanceof AxeItem
-                || stack.getItem() instanceof ShieldItem);
+        return !stack.isEmpty();
     }
 
     private static boolean isSupportedGift(ItemStack stack) {
@@ -381,7 +344,6 @@ public class OrstedEntity extends TamableAnimal {
             return;
         }
 
-        updateOwnerBehaviour();
         updateFoodAndRegeneration();
         if (tickCount % 20 == 0) {
             autoEquipFromInventory();
@@ -399,49 +361,30 @@ public class OrstedEntity extends TamableAnimal {
     }
 
     private void updateCrouchPose() {
-        boolean crouching = isOrderedToSit();
+        boolean crouching = isOrderedToSit() || playerLikeCrouching;
         setShiftKeyDown(crouching);
         if (getPose() != Pose.SLEEPING && getPose() != Pose.SWIMMING) {
             setPose(crouching ? Pose.CROUCHING : Pose.STANDING);
         }
     }
 
-    private void updateOwnerBehaviour() {
-        LivingEntity owner = getOwner();
-        if (owner == null || !owner.isAlive()) {
-            return;
-        }
+    /** Устанавливается контроллером игрокоподобного поведения на сервере. */
+    public void setPlayerLikeCrouching(boolean crouching) {
+        this.playerLikeCrouching = crouching;
+        updateCrouchPose();
+    }
 
-        double distanceSqr = distanceToSqr(owner);
-        boolean crouchingNearby = owner.isCrouching() && distanceSqr <= 16.0D;
-        boolean ownerChanged = false;
+    public boolean isPlayerLikeCrouching() {
+        return playerLikeCrouching;
+    }
 
-        if (lastOwnerPosition == null) {
-            lastOwnerPosition = owner.position();
-            lastOwnerYaw = owner.getYRot();
-            lastOwnerPitch = owner.getXRot();
-        } else {
-            ownerChanged = owner.position().distanceToSqr(lastOwnerPosition) > 0.0025D
-                    || Math.abs(net.minecraft.util.Mth.wrapDegrees(owner.getYRot() - lastOwnerYaw)) > 2.0F
-                    || Math.abs(owner.getXRot() - lastOwnerPitch) > 2.0F;
-            if (ownerChanged) {
-                ownerAfkTicks = 0;
-                lastOwnerPosition = owner.position();
-                lastOwnerYaw = owner.getYRot();
-                lastOwnerPitch = owner.getXRot();
-            } else {
-                ownerAfkTicks++;
-            }
-        }
+    public void setPlayerLikeRunning(boolean running) {
+        this.playerLikeRunning = running;
+        setSprinting(running);
+    }
 
-        boolean ownerAfk = ownerAfkTicks >= OrstedConfig.AFK_SECONDS.get() * 20;
-        boolean ownerStoppedCrouching = ownerWasCrouching && !owner.isCrouching();
-        if (crouchingNearby || (ownerAfk && distanceSqr <= 4.0D)) {
-            setOrderedToSit(true);
-        } else if (ownerChanged || ownerAfk || ownerStoppedCrouching) {
-            setOrderedToSit(false);
-        }
-        ownerWasCrouching = owner.isCrouching();
+    public boolean isPlayerLikeRunning() {
+        return playerLikeRunning;
     }
 
     private void updateFoodAndRegeneration() {
@@ -676,10 +619,6 @@ public class OrstedEntity extends TamableAnimal {
 
     public ItemStackHandler getInventory() {
         return inventory;
-    }
-
-    public boolean hasCloakEquipped() {
-        return getItemBySlot(EquipmentSlot.CHEST).getItem() instanceof OrstedCloakItem;
     }
 
     @Override
