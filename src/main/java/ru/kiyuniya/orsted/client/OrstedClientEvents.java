@@ -34,8 +34,6 @@ public final class OrstedClientEvents {
     public static void addCreativeTabItems(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
             event.accept(ModItems.ORSTED_SPAWN_EGG);
-        } else if (event.getTabKey() == CreativeModeTabs.COMBAT) {
-            event.accept(ModItems.ORSTED_CLOAK);
         }
     }
 }
