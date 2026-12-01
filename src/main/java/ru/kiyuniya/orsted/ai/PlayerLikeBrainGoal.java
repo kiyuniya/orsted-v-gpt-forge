@@ -5,9 +5,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import ru.kiyuniya.orsted.ai.OrstedContext;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import ru.kiyuniya.orsted.entity.OrstedEntity;
+import ru.kiyuniya.orsted.entity.OrstedMode;
 
 import java.util.EnumSet;
 
@@ -37,12 +39,12 @@ public final class PlayerLikeBrainGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return true;
+        return orsted.getMode() != OrstedMode.AUTONOMOUS;
     }
 
     @Override
     public boolean canContinueToUse() {
-        return true;
+        return orsted.getMode() != OrstedMode.AUTONOMOUS;
     }
 
     @Override
@@ -55,6 +57,11 @@ public final class PlayerLikeBrainGoal extends Goal {
 
     @Override
     public void tick() {
+        if (orsted.getMode() == OrstedMode.AUTONOMOUS) {
+            orsted.getNavigation().stop();
+            orsted.setPlayerLikeRunning(false);
+            return;
+        }
         if (jumpCooldown > 0) jumpCooldown--;
         LivingEntity ownerEntity = orsted.getOwner();
         if (!(ownerEntity instanceof Player owner) || !owner.isAlive() || owner.level() != orsted.level()) {
@@ -71,7 +78,8 @@ public final class PlayerLikeBrainGoal extends Goal {
         boolean mimicShift = owner.isCrouching() && nearEnoughToMirror;
         boolean afkShift = ownerAfk && distanceSqr <= 9.0D;
         boolean manualStay = orsted.isManualStayRequested();
-        orsted.setPlayerLikeCrouching(mimicShift || afkShift || manualStay);
+        boolean stealthShift = OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition());
+        orsted.setPlayerLikeCrouching(mimicShift || afkShift || manualStay || stealthShift);
         ownerWasCrouching = owner.isCrouching();
 
         // Ручной режим ожидания — это действительно остановка, а не просто поза shift.
@@ -87,7 +95,7 @@ public final class PlayerLikeBrainGoal extends Goal {
         boolean ownerRunning = owner.isSprinting() && ownerSpeed > 0.025D;
         boolean needsToCatchUp = distanceSqr > 12.25D;
         boolean imitateRun = ownerRunning && (needsToCatchUp || distanceSqr > 6.25D);
-        orsted.setPlayerLikeRunning(imitateRun);
+        orsted.setPlayerLikeRunning(imitateRun && !stealthShift);
 
         // Выбираем позицию за плечом владельца, а не просто координаты его ног.
         // При движении ориентируемся по фактическому перемещению игрока, а не по камере:
