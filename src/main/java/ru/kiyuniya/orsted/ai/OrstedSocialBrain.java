@@ -13,6 +13,8 @@ import ru.kiyuniya.orsted.entity.OrstedMode;
 import ru.kiyuniya.orsted.entity.OrstedReaction;
 
 import java.util.ArrayDeque;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Deque;
 
 /**
@@ -278,38 +280,77 @@ public final class OrstedSocialBrain {
      * Побеждает реакция, наиболее подходящая к сигналу и текущей ситуации.
      */
     private Response chooseResponse(Signal signal, Player owner) {
-        double friendly = 0.5D + trust * 0.012D + playfulAffinity * 0.018D;
-        double cooperative = 0.5D + cooperationAffinity * 0.02D;
-        double crouchScore = count(Signal.CROUCH_TOGGLE, 55) * 1.15D + friendly;
-        double jumpScore = count(Signal.JUMP, 65) * 0.85D + friendly;
-        double giftScore = count(Signal.ITEM_GIFT, 100) * 1.4D + cooperative;
-        double lookScore = count(Signal.EYE_CONTACT, 90) * 0.8D + friendly;
-        double buildScore = (count(Signal.BLOCK_PLACE, 90) + count(Signal.BLOCK_BREAK, 90)) * 0.45D
-                + cooperative;
-
         if (!canRespond(owner)) return Response.WAIT;
 
-        return switch (signal) {
-            case CROUCH_TOGGLE -> {
-                if (crouchScore >= 2.2D && owner.distanceToSqr(orsted) <= 64.0D) {
-                    yield Response.MIRROR_CROUCH;
-                }
-                yield Response.NOD;
-            }
-            case JUMP -> jumpScore >= 2.1D && owner.distanceToSqr(orsted) <= 100.0D
-                    ? Response.PLAYFUL_HOP : Response.HAPPY;
-            case ITEM_GIFT -> giftScore >= 2.0D ? Response.GIFT_BACK : Response.HAPPY;
-            case ORSTED_PATTED -> trust >= 20 ? Response.HAPPY : Response.NOD;
-            case EYE_CONTACT, ENTITY_INTERACT -> lookScore >= 1.6D ? Response.WAVE : Response.NOD;
-            case BLOCK_PLACE, BLOCK_BREAK -> buildScore >= 2.2D ? Response.CURIOUS : Response.LISTEN;
-            case FOOD_FINISHED -> Response.HAPPY;
-            case OWNER_HEALED -> Response.RELIEVED;
-            case OWNER_HURT -> Response.WORRIED;
-            case ORSTED_HIT -> Response.STARTLED;
-            case ITEM_PICKUP -> Response.NOD;
-            case MENU_OPEN, MENU_CLOSE -> Response.LISTEN;
-            default -> Response.NOD;
+        int crouches = count(Signal.CROUCH_TOGGLE, 55);
+        int jumps = count(Signal.JUMP, 65);
+        int looks = count(Signal.EYE_CONTACT, 90);
+        int gifts = count(Signal.ITEM_GIFT, 100);
+        int friendlyTouches = count(Signal.ORSTED_PATTED, 90);
+        int cooperation = count(Signal.BLOCK_PLACE, 90) + count(Signal.BLOCK_BREAK, 90)
+                + count(Signal.ITEM_PICKUP, 90) + count(Signal.ENTITY_INTERACT, 90);
+
+        double warmth = trust * 0.012D + playfulAffinity * 0.018D;
+        double teamwork = cooperationAffinity * 0.018D;
+        EnumMap<Response, Double> utility = new EnumMap<>(Response.class);
+
+        // Utility scoring общий для всех сигналов: новые действия добавляются как признаки,
+        // а не как отдельный жёсткий сценарий «событие X -> команда Y».
+        utility.put(Response.NOD, 0.55D + warmth + looks * 0.18D);
+        utility.put(Response.WAVE, 0.15D + warmth + looks * 0.30D + friendlyTouches * 0.10D);
+        utility.put(Response.HAPPY, 0.25D + warmth + gifts * 0.22D + friendlyTouches * 0.18D);
+        utility.put(Response.CURIOUS, 0.20D + teamwork + cooperation * 0.12D);
+        utility.put(Response.LISTEN, 0.35D + teamwork + count(Signal.MENU_OPEN, 70) * 0.08D);
+        utility.put(Response.MIRROR_CROUCH, crouches >= 2 ? 0.65D + crouches * 0.55D + warmth : 0.0D);
+        utility.put(Response.PLAYFUL_HOP, jumps >= 2 ? 0.55D + jumps * 0.48D + warmth : 0.0D);
+        utility.put(Response.GIFT_BACK, gifts > 0 && giftCooldown == 0
+                ? 0.4D + gifts * 0.30D + teamwork : 0.0D);
+
+        // Сигнал задаёт тематическое направление, но не единственный возможный ответ.
+        double signalBoost = switch (signal) {
+            case CROUCH_TOGGLE -> 0.65D;
+            case JUMP -> 0.55D;
+            case EYE_CONTACT, ENTITY_INTERACT, ORSTED_PATTED -> 0.6D;
+            case ITEM_GIFT -> 0.85D;
+            case BLOCK_PLACE, BLOCK_BREAK, ITEM_PICKUP -> 0.55D;
+            case FOOD_FINISHED, OWNER_HEALED -> 0.5D;
+            default -> 0.0D;
         };
+
+        if (signal == Signal.CROUCH_TOGGLE) utility.merge(Response.MIRROR_CROUCH, signalBoost, Double::sum);
+        if (signal == Signal.JUMP) utility.merge(Response.PLAYFUL_HOP, signalBoost, Double::sum);
+        if (signal == Signal.ITEM_GIFT) utility.merge(Response.GIFT_BACK, signalBoost, Double::sum);
+        if (signal == Signal.EYE_CONTACT || signal == Signal.ENTITY_INTERACT
+                || signal == Signal.ORSTED_PATTED) utility.merge(Response.WAVE, signalBoost, Double::sum);
+        if (signal == Signal.BLOCK_PLACE || signal == Signal.BLOCK_BREAK
+                || signal == Signal.ITEM_PICKUP) utility.merge(Response.CURIOUS, signalBoost, Double::sum);
+        if (signal == Signal.FOOD_FINISHED || signal == Signal.OWNER_HEALED) {
+            utility.merge(Response.HAPPY, signalBoost, Double::sum);
+        }
+
+        // Низкая сытость, опасность, GUI, скалк и рабочая задача запрещают шумные/игривые жесты.
+        if (OrstedContext.isOwnerInCriticalCondition(owner) || owner.hurtTime > 0
+                || OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition())) {
+            utility.put(Response.MIRROR_CROUCH, 0.0D);
+            utility.put(Response.PLAYFUL_HOP, 0.0D);
+            utility.put(Response.WAVE, 0.0D);
+            utility.put(Response.GIFT_BACK, 0.0D);
+            utility.merge(Response.LISTEN, 0.8D, Double::sum);
+        }
+
+        Response best = Response.NOD;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        for (Map.Entry<Response, Double> entry : utility.entrySet()) {
+            double score = entry.getValue() + orsted.getRandom().nextDouble() * 0.12D;
+            if (score > bestScore) {
+                bestScore = score;
+                best = entry.getKey();
+            }
+        }
+
+        // Если владелец просто прошёл мимо, не превращаем каждый тик в навязчивое представление.
+        if (bestScore < 0.72D) return Response.WAIT;
+        return best;
     }
 
     private void execute(Response response, Player owner) {
@@ -348,7 +389,6 @@ public final class OrstedSocialBrain {
         }
 
         ItemStackHandler storage = orsted.getInventory();
-        int[] giftItems = {Items.BREAD.getId(), Items.TORCH.getId(), Items.STICK.getId()};
         for (int slot = 0; slot < storage.getSlots(); slot++) {
             ItemStack stack = storage.getStackInSlot(slot);
             if (stack.isEmpty() || stack.getCount() <= 2) continue;
@@ -356,7 +396,7 @@ public final class OrstedSocialBrain {
             ItemStack gift = storage.extractItem(slot, 1, false);
             if (!gift.isEmpty()) {
                 // Маленький подарок появляется предметом рядом с владельцем, не меняя его GUI.
-                orsted.spawnAtLocation(gift);
+                owner.drop(gift, false);
                 giftCooldown = 20 * 60;
                 orsted.setReactionFromAwareness(OrstedReaction.GREETING, 34);
                 owner.displayClientMessage(net.minecraft.network.chat.Component.literal(
