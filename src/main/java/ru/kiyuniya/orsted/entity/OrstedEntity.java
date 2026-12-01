@@ -11,6 +11,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.Container;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -766,6 +769,213 @@ public class OrstedEntity extends TamableAnimal {
                     ? "Орстед вернулся к своей точке возрождения."
                     : "Кровать недоступна: Орстед вернулся к вам или на мировую точку возрождения.";
             player.displayClientMessage(Component.literal(message), false);
+        }
+    }
+
+    /**
+     * Сохраняет запасы при гибели владельца.
+     * Орстед использует ближайший сундук/бочку либо пытается поставить сундук
+     * из собственного запаса или из инвентаря владельца. Если место/материалы
+     * недоступны, он не уничтожает вещи, а выбрасывает их рядом с местом гибели.
+     */
+    public void stashSuppliesAtOwnerDeath(Player owner) {
+        if (level().isClientSide || owner == null || owner.level() != level()) return;
+
+        BlockPos deathPos = owner.blockPosition();
+        Container container = findNearbyStorage(deathPos);
+        BlockPos storagePos = container == null ? null : findStoragePosition(deathPos);
+
+        if (container == null) {
+            BlockPos placePos = findSafeChestPosition(deathPos);
+            if (placePos != null && createEmergencyChest(owner, placePos)) {
+                BlockEntity blockEntity = level().getBlockEntity(placePos);
+                if (blockEntity instanceof Container created) {
+                    container = created;
+                    storagePos = placePos;
+                }
+            }
+        }
+
+        if (container == null) {
+            dropStoredSupplies(deathPos);
+            owner.displayClientMessage(Component.literal(
+                    "Орстед не нашёл безопасного места для сундука и оставил припасы рядом."), false);
+            return;
+        }
+
+        // Сначала кладёт припасы владельца, затем свои материалы. Частичные остатки
+        // всегда остаются предметами в мире, а не удаляются из инвентаря.
+        transferPlayerInventory(owner, container, storagePos);
+        transferOwnInventory(container, storagePos);
+        container.setChanged();
+        level().playSound(null, storagePos, SoundEvents.CHEST_CLOSE, SoundSource.BLOCKS, 0.7F, 0.9F);
+        owner.displayClientMessage(Component.literal(
+                "Орстед сложил припасы в сундук рядом с местом гибели."), false);
+    }
+
+    private Container findNearbyStorage(BlockPos center) {
+        for (int radius = 0; radius <= 4; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dy = -1; dy <= 2; dy++) {
+                    for (int dz = -radius; dz <= radius; dz++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
+                        BlockPos pos = center.offset(dx, dy, dz);
+                        if (!level().hasChunkAt(pos)) continue;
+                        BlockState state = level().getBlockState(pos);
+                        if (!(state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST)
+                                || state.is(Blocks.BARREL))) continue;
+                        BlockEntity blockEntity = level().getBlockEntity(pos);
+                        if (blockEntity instanceof Container container) return container;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private BlockPos findStoragePosition(BlockPos center) {
+        for (int radius = 0; radius <= 4; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dy = -1; dy <= 2; dy++) {
+                    for (int dz = -radius; dz <= radius; dz++) {
+                        BlockPos pos = center.offset(dx, dy, dz);
+                        if (!level().hasChunkAt(pos)) continue;
+                        BlockState state = level().getBlockState(pos);
+                        if (state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST)
+                                || state.is(Blocks.BARREL)) return pos;
+                    }
+                }
+            }
+        }
+        return center;
+    }
+
+    private BlockPos findSafeChestPosition(BlockPos center) {
+        for (int radius = 0; radius <= 3; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
+                    for (int dy = 0; dy <= 1; dy++) {
+                        BlockPos pos = center.offset(dx, dy, dz);
+                        BlockPos above = pos.above();
+                        BlockPos floor = pos.below();
+                        if (!level().hasChunkAt(pos) || !level().hasChunkAt(above)
+                                || !level().hasChunkAt(floor)) continue;
+                        BlockState current = level().getBlockState(pos);
+                        BlockState upper = level().getBlockState(above);
+                        BlockState support = level().getBlockState(floor);
+                        if (!current.getFluidState().isEmpty() || !upper.getFluidState().isEmpty()
+                                || !current.getCollisionShape(level(), pos).isEmpty()
+                                || !upper.getCollisionShape(level(), above).isEmpty()
+                                || !support.blocksMotion() || isHazard(support)) continue;
+                        if (level().getBlockEntity(pos) != null) continue;
+                        return pos.immutable();
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean createEmergencyChest(Player owner, BlockPos position) {
+        int ownChestSlot = findInventoryItem(Items.CHEST);
+        int ownerChestSlot = -1;
+        for (int i = 0; i < owner.getInventory().items.size(); i++) {
+            if (owner.getInventory().items.get(i).is(Items.CHEST)) {
+                ownerChestSlot = i;
+                break;
+            }
+        }
+        int plankSlot = findInventoryItem(Items.OAK_PLANKS);
+        boolean craftChest = ownChestSlot < 0 && ownerChestSlot < 0
+                && plankSlot >= 0 && inventory.getStackInSlot(plankSlot).getCount() >= 8;
+
+        if (ownChestSlot < 0 && ownerChestSlot < 0 && !craftChest) return false;
+        if (!level().setBlock(position, Blocks.CHEST.defaultBlockState(), 3)) return false;
+
+        if (ownChestSlot >= 0) {
+            inventory.extractItem(ownChestSlot, 1, false);
+        } else if (ownerChestSlot >= 0) {
+            owner.getInventory().removeItem(ownerChestSlot, 1);
+        } else {
+            inventory.extractItem(plankSlot, 8, false);
+        }
+        return level().getBlockEntity(position) instanceof Container;
+    }
+
+    private int findInventoryItem(net.minecraft.world.item.Item item) {
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            if (inventory.getStackInSlot(slot).is(item)) return slot;
+        }
+        return -1;
+    }
+
+    private void transferPlayerInventory(Player owner, Container container, BlockPos dropPosition) {
+        for (int slot = 0; slot < owner.getInventory().items.size(); slot++) {
+            ItemStack stack = owner.getInventory().items.get(slot);
+            if (stack.isEmpty()) continue;
+            ItemStack remainder = insertIntoContainer(container, stack.copy());
+            owner.getInventory().setItem(slot, remainder);
+            if (!remainder.isEmpty()) net.minecraft.world.level.block.Block.popResource(level(), dropPosition, remainder);
+        }
+
+        for (int slot = 0; slot < owner.getInventory().armor.size(); slot++) {
+            ItemStack stack = owner.getInventory().armor.get(slot);
+            if (stack.isEmpty()) continue;
+            ItemStack remainder = insertIntoContainer(container, stack.copy());
+            owner.getInventory().armor.set(slot, remainder);
+            if (!remainder.isEmpty()) net.minecraft.world.level.block.Block.popResource(level(), dropPosition, remainder);
+        }
+
+        for (int slot = 0; slot < owner.getInventory().offhand.size(); slot++) {
+            ItemStack stack = owner.getInventory().offhand.get(slot);
+            if (stack.isEmpty()) continue;
+            ItemStack remainder = insertIntoContainer(container, stack.copy());
+            owner.getInventory().offhand.set(slot, remainder);
+            if (!remainder.isEmpty()) net.minecraft.world.level.block.Block.popResource(level(), dropPosition, remainder);
+        }
+    }
+
+    private void transferOwnInventory(Container container, BlockPos dropPosition) {
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if (stack.isEmpty()) continue;
+            ItemStack remainder = insertIntoContainer(container, stack.copy());
+            inventory.setStackInSlot(slot, remainder);
+            if (!remainder.isEmpty()) net.minecraft.world.level.block.Block.popResource(level(), dropPosition, remainder);
+        }
+    }
+
+    private ItemStack insertIntoContainer(Container container, ItemStack incoming) {
+        ItemStack remainder = incoming.copy();
+        for (int slot = 0; slot < container.getContainerSize() && !remainder.isEmpty(); slot++) {
+            if (!container.canPlaceItem(slot, remainder)) continue;
+            ItemStack current = container.getItem(slot);
+            if (current.isEmpty()) {
+                int moved = Math.min(remainder.getCount(), container.getMaxStackSize(remainder));
+                ItemStack placed = remainder.copyWithCount(moved);
+                container.setItem(slot, placed);
+                remainder.shrink(moved);
+            } else if (ItemStack.isSameItemSameTags(current, remainder)) {
+                int capacity = Math.min(current.getMaxStackSize(), container.getMaxStackSize(remainder))
+                        - current.getCount();
+                if (capacity > 0) {
+                    int moved = Math.min(capacity, remainder.getCount());
+                    current.grow(moved);
+                    remainder.shrink(moved);
+                }
+            }
+        }
+        return remainder;
+    }
+
+    private void dropStoredSupplies(BlockPos position) {
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if (!stack.isEmpty()) {
+                net.minecraft.world.level.block.Block.popResource(level(), position, stack.copy());
+                inventory.setStackInSlot(slot, ItemStack.EMPTY);
+            }
         }
     }
 
