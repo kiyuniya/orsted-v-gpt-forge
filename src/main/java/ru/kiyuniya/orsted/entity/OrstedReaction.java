@@ -14,7 +14,11 @@ public enum OrstedReaction {
     INTERESTED(9, 2),
     THINKING(10, 2),
     CONCERNED(11, 3),
-    HAPPY(12, 1);
+    HAPPY(12, 1),
+    HEAD_SHAKE(13, 2),
+    LISTENING(14, 2),
+    SLEEPY(15, 1),
+    CONFUSED(16, 2);
 
     private final int id;
     private final int priority;
