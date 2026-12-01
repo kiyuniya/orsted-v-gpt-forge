@@ -14,6 +14,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -53,6 +54,23 @@ public final class OrstedEnvironmentBrain {
     private LivingEntity hazardTarget;
     private int hazardTicks;
     private boolean suffocationRescue;
+    private String hazardKind = "";
+    private LivingEntity aggressor;
+    private int aggressorTicks;
+
+    private record BoatMaterial(Item planks, Item boatItem, Boat.Type type) { }
+
+    private static final List<BoatMaterial> BOAT_MATERIALS = List.of(
+            new BoatMaterial(Items.OAK_PLANKS, Items.OAK_BOAT, Boat.Type.OAK),
+            new BoatMaterial(Items.SPRUCE_PLANKS, Items.SPRUCE_BOAT, Boat.Type.SPRUCE),
+            new BoatMaterial(Items.BIRCH_PLANKS, Items.BIRCH_BOAT, Boat.Type.BIRCH),
+            new BoatMaterial(Items.JUNGLE_PLANKS, Items.JUNGLE_BOAT, Boat.Type.JUNGLE),
+            new BoatMaterial(Items.ACACIA_PLANKS, Items.ACACIA_BOAT, Boat.Type.ACACIA),
+            new BoatMaterial(Items.DARK_OAK_PLANKS, Items.DARK_OAK_BOAT, Boat.Type.DARK_OAK),
+            new BoatMaterial(Items.MANGROVE_PLANKS, Items.MANGROVE_BOAT, Boat.Type.MANGROVE),
+            new BoatMaterial(Items.CHERRY_PLANKS, Items.CHERRY_BOAT, Boat.Type.CHERRY),
+            new BoatMaterial(Items.BAMBOO_PLANKS, Items.BAMBOO_RAFT, Boat.Type.BAMBOO)
+    );
 
     public OrstedEnvironmentBrain(OrstedEntity orsted) {
         this.orsted = orsted;
@@ -66,6 +84,20 @@ public final class OrstedEnvironmentBrain {
         }
 
         if (owner == null || !owner.isAlive() || owner.level() != level) return false;
+
+        if (aggressorTicks > 0 && aggressor != null && aggressor.isAlive()
+                && orsted.distanceToSqr(aggressor) < 14.0D * 14.0D) {
+            Vec3 away = orsted.position().subtract(aggressor.position());
+            away = new Vec3(away.x, 0.0D, away.z);
+            if (away.lengthSqr() < 0.01D) away = new Vec3(1.0D, 0.0D, 0.0D);
+            Vec3 retreat = orsted.position().add(away.normalize().scale(8.0D));
+            orsted.setPlayerLikeRunning(false);
+            orsted.getLookControl().setLookAt(aggressor, 20.0F, 20.0F);
+            if (orsted.getNavigation().isDone()) {
+                orsted.getNavigation().moveTo(retreat.x, retreat.y, retreat.z, 1.0D);
+            }
+            return true;
+        }
 
         // Joining the owner's boat is the highest-priority non-emergency environmental action.
         if (owner.getVehicle() instanceof Boat ownerBoat) {
@@ -117,7 +149,7 @@ public final class OrstedEnvironmentBrain {
                 orsted.setPlayerLikeRunning(false);
                 orsted.getLookControl().setLookAt(preparedBoat, 25.0F, 25.0F);
                 if (pendingBoatTicks > 120 && owner.distanceToSqr(preparedBoat) > 100.0D) {
-                    ItemStack boatItem = new ItemStack(Items.OAK_BOAT);
+                    ItemStack boatItem = new ItemStack(preparedBoat.getDropItem());
                     if (orsted.storeItemFromWork(boatItem)) {
                         preparedBoat.discard();
                         preparedBoat = null;
@@ -155,7 +187,7 @@ public final class OrstedEnvironmentBrain {
                 // Ресурсов нет: Орстед не повторяет бесполезную попытку каждый тик.
                 if (pendingMessageCooldown <= 0) {
                     owner.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                            "Орстед осмотрел воду, но для лодки ему нужны лодка или пять дубовых досок."), true);
+                            "Орстед осмотрел воду, но ему нужна лодка или пять досок одного типа."), true);
                     pendingMessageCooldown = 20 * 20;
                 }
                 orsted.setReactionFromAwareness(OrstedReaction.THINKING, 26);
@@ -172,6 +204,8 @@ public final class OrstedEnvironmentBrain {
         if (rescueCooldown > 0) rescueCooldown--;
         if (boatCooldown > 0) boatCooldown--;
         if (hazardTicks > 0) hazardTicks--;
+        if (aggressorTicks > 0) aggressorTicks--;
+        else aggressor = null;
 
         if (scanCooldown > 0) return;
         scanCooldown = 35;
@@ -186,15 +220,25 @@ public final class OrstedEnvironmentBrain {
         if (victim != orsted && !isOwner) return;
 
         String kind = source.getMsgId();
+        if (victim == orsted && source.getEntity() instanceof LivingEntity attacker
+                && attacker != orsted.getOwner()
+                && !(attacker instanceof TamableAnimal pet && pet.isTame())) {
+            aggressor = attacker;
+            aggressorTicks = 100;
+            orsted.setReactionFromAwareness(OrstedReaction.ALERT, 30);
+        }
+
         if (kind.equals("inWall") || kind.equals("cramming")) {
             hazardTarget = victim;
             hazardTicks = 100;
+            hazardKind = kind;
             suffocationRescue = true;
             orsted.setReactionFromAwareness(OrstedReaction.STARTLED, 34);
         } else if (kind.equals("drown") || kind.equals("lava") || kind.equals("inFire")
                 || kind.equals("onFire") || kind.equals("hotFloor") || kind.equals("freeze")) {
             hazardTarget = victim;
             hazardTicks = 70;
+            hazardKind = kind;
             suffocationRescue = false;
             orsted.setReactionFromAwareness(OrstedReaction.ALERT, 30);
         }
@@ -206,6 +250,7 @@ public final class OrstedEnvironmentBrain {
         if (victim == orsted || victim == orsted.getOwner()) {
             hazardTarget = victim;
             hazardTicks = 80;
+            hazardKind = "drown";
             suffocationRescue = false;
             orsted.setReactionFromAwareness(OrstedReaction.ALERT, 34);
         }
@@ -214,6 +259,29 @@ public final class OrstedEnvironmentBrain {
     private boolean handleEmergency(ServerLevel level, LivingEntity victim) {
         if (rescueCooldown > 0) return false;
         rescueCooldown = 8;
+
+        if (victim != orsted && "drown".equals(hazardKind)) {
+            BlockPos water = findWaterNear(victim.blockPosition(), 3);
+            if (water != null && boatCooldown <= 0) {
+                Boat rescueBoat = createBoat(level, water);
+                boatCooldown = 20 * 12;
+                if (rescueBoat != null) {
+                    preparedBoat = rescueBoat;
+                    preparedBoatWasUsed = false;
+                    pendingBoatTicks = 0;
+                    orsted.getNavigation().stop();
+                    orsted.setReactionFromAwareness(OrstedReaction.WORRIED, 36);
+                    return true;
+                }
+            }
+            BlockPos shore = findSafeLand(level, victim.blockPosition(), 10);
+            if (shore != null) {
+                orsted.setReactionFromAwareness(OrstedReaction.WORRIED, 36);
+                orsted.getNavigation().moveTo(shore.getX() + 0.5D, shore.getY(), shore.getZ() + 0.5D, 1.15D);
+                orsted.getLookControl().setLookAt(victim, 25.0F, 25.0F);
+                return true;
+            }
+        }
 
         if (suffocationRescue) {
             BlockPos trappedBlock = findIntersectingSolidBlock(level, victim);
@@ -499,13 +567,27 @@ public final class OrstedEnvironmentBrain {
 
     private Boat createBoat(ServerLevel level, BlockPos waterPosition) {
         ItemStackHandler inventory = orsted.getInventory();
-        int boatSlot = findItem(inventory, Items.OAK_BOAT);
-        int plankSlot = findItem(inventory, Items.OAK_PLANKS);
+        BoatMaterial selected = null;
+        int boatSlot = -1;
+        int plankSlot = -1;
 
-        if (boatSlot < 0 && (plankSlot < 0 || inventory.getStackInSlot(plankSlot).getCount() < 5)) {
-            return null;
+        for (BoatMaterial material : BOAT_MATERIALS) {
+            boatSlot = findItem(inventory, material.boatItem());
+            if (boatSlot >= 0) {
+                selected = material;
+                plankSlot = -1;
+                break;
+            }
+
+            int candidatePlanks = findItem(inventory, material.planks());
+            if (candidatePlanks >= 0 && inventory.getStackInSlot(candidatePlanks).getCount() >= 5) {
+                selected = material;
+                plankSlot = candidatePlanks;
+                break;
+            }
         }
 
+        if (selected == null) return null;
         ItemStack consumed = boatSlot >= 0
                 ? inventory.extractItem(boatSlot, 1, false)
                 : inventory.extractItem(plankSlot, 5, false);
@@ -513,7 +595,7 @@ public final class OrstedEnvironmentBrain {
 
         Boat boat = new Boat(level, waterPosition.getX() + 0.5D,
                 waterPosition.getY() + 0.12D, waterPosition.getZ() + 0.5D);
-        boat.setVariant(Boat.Type.OAK);
+        boat.setVariant(selected.type());
         boat.setYRot(orsted.getYRot());
 
         if (!level.addFreshEntity(boat)) {
