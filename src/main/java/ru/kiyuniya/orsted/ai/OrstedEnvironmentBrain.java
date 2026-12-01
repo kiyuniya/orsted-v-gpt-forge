@@ -101,7 +101,7 @@ public final class OrstedEnvironmentBrain {
         if (preparedBoat != null) {
             if (!preparedBoat.isAlive()) {
                 preparedBoat = null;
-                preparedBoatTicks = 0;
+                pendingBoatTicks = 0;
             } else if (owner.getVehicle() == preparedBoat) {
                 preparedBoatWasUsed = true;
                 if (!orsted.isPassenger() && preparedBoat.getPassengers().size() < 2
