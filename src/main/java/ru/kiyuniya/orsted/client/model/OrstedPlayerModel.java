@@ -52,12 +52,13 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
         }
 
         float reactionWeight = Mth.clamp(entity.getReactionTicks() / 18.0F, 0.0F, 1.0F);
+        reactionWeight = reactionWeight * reactionWeight * (3.0F - 2.0F * reactionWeight);
         if (reactionWeight <= 0.0F) {
             syncOuterSkinLayers();
             return;
         }
 
-        float wave = Mth.sin(ageInTicks * 0.42F);
+        float wave = Mth.sin(ageInTicks * 0.18F);
         switch (entity.getCurrentReaction()) {
             case CURIOUS -> {
                 // Наклон головы и короткий внимательный взгляд.
@@ -75,7 +76,7 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
             }
             case NOD -> {
                 // Несколько плавных кивков.
-                head.xRot += Mth.sin(ageInTicks * 0.55F) * 0.16F * reactionWeight;
+                head.xRot += Mth.sin(ageInTicks * 0.22F) * 0.16F * reactionWeight;
             }
             case STARTLED -> {
                 // Резко поднимает голову и слегка отводит плечи.
@@ -120,7 +121,7 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
             }
             case HEAD_SHAKE -> {
                 // Отрицательное покачивание головой.
-                head.yRot += Mth.sin(ageInTicks * 0.78F) * 0.23F * reactionWeight;
+                head.yRot += Mth.sin(ageInTicks * 0.28F) * 0.23F * reactionWeight;
             }
             case LISTENING -> {
                 head.zRot += 0.10F * reactionWeight;
