@@ -47,20 +47,30 @@ public final class OrstedEvents {
         // Если NPC ничем не занят, он отвечает только в безопасном игровом контексте.
         if (victim instanceof OrstedEntity orsted
                 && event.getSource().getEntity() instanceof Player attacker) {
-            if (orsted.isWorkBusy()) {
-                orsted.interruptCurrentWork(100);
-                orsted.setReactionFromAwareness(OrstedReaction.STARTLED, 36);
-            } else if (!OrstedContext.isOwnerInCriticalCondition(attacker)
-                    && !OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition())) {
-                orsted.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-                attacker.hurt(orsted.damageSources().mobAttack(orsted), Math.max(0.0F, event.getAmount()) * 2.0F);
-            }
+            // Получив удар от игрока, Орстед всегда прерывает текущую задачу,
+            // прекращает движение и показывает реакцию; ответного урона не наносит.
+            orsted.interruptCurrentWork(80);
+            orsted.setReactionFromAwareness(OrstedReaction.STARTLED, 36);
+            orsted.getLookControl().setLookAt(attacker, 25.0F, 25.0F);
         }
 
         if (!(victim.level() instanceof ServerLevel level)) return;
         AABB area = victim.getBoundingBox().inflate(14.0D, 7.0D, 14.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getAwareness().onNearbyHurt(victim);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOwnerDeath(LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof Player player)
+                || player.level().isClientSide || !(player.level() instanceof ServerLevel level)) return;
+
+        AABB search = player.getBoundingBox().inflate(32.0D, 16.0D, 32.0D);
+        for (OrstedEntity companion : level.getEntitiesOfClass(OrstedEntity.class, search)) {
+            if (companion.getOwner() == player) {
+                companion.stashSuppliesAtOwnerDeath(player);
+            }
         }
     }
 
