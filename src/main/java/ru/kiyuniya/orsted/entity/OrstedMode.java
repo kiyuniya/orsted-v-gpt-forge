@@ -1,10 +1,13 @@
 package ru.kiyuniya.orsted.entity;
 
-/** Основные режимы поведения компаньона. */
+/**
+ * Режим поведения компаньона.
+ * ACTIVE совмещает сопровождение и автономные мирные задачи.
+ * PASSIVE следует за владельцем, замечает опасности и не начинает добычу/сбор.
+ */
 public enum OrstedMode {
-    FOLLOW(0, "Следует за вами"),
-    AUTONOMOUS(1, "Занимается своими делами"),
-    STAY(2, "Остаётся на месте");
+    ACTIVE(0, "Активный"),
+    PASSIVE(2, "Пассивный");
 
     private final int id;
     private final String displayName;
@@ -22,14 +25,20 @@ public enum OrstedMode {
         return displayName;
     }
 
+    /**
+     * Совместимость со старыми сохранениями:
+     * 0 = FOLLOW и 1 = AUTONOMOUS теперь оба становятся ACTIVE,
+     * 2 = STAY переводится в PASSIVE.
+     */
     public static OrstedMode byId(int id) {
-        for (OrstedMode mode : values()) {
-            if (mode.id == id) return mode;
-        }
-        return FOLLOW;
+        return id == 2 ? PASSIVE : ACTIVE;
     }
 
     public OrstedMode toggleFollowAutonomous() {
-        return this == AUTONOMOUS ? FOLLOW : AUTONOMOUS;
+        return this == ACTIVE ? PASSIVE : ACTIVE;
+    }
+
+    public boolean isActive() {
+        return this == ACTIVE;
     }
 }
