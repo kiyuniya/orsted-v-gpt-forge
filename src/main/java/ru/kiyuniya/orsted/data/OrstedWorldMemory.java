@@ -100,4 +100,34 @@ public final class OrstedWorldMemory extends SavedData {
         if (memory.isPlayerPlaced(position) || memory.isNearPlayerPlacedBlock(position, 3)) return false;
         return !looksLikeBuiltArea(level, position, 4);
     }
+
+    /** Контейнеры можно использовать только если они не принадлежат отмеченной игроком постройке. */
+    public static boolean isSafeToAccessContainer(ServerLevel level, BlockPos position) {
+        OrstedWorldMemory memory = get(level);
+        if (memory.isPlayerPlaced(position) || memory.isNearPlayerPlacedBlock(position, 4)) return false;
+        return !looksLikeBuiltAreaExcludingCenter(level, position, 4);
+    }
+
+    private static boolean looksLikeBuiltAreaExcludingCenter(ServerLevel level, BlockPos center, int radius) {
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -2; dy <= 3; dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (dx == 0 && dy == 0 && dz == 0) continue;
+                    BlockPos pos = center.offset(dx, dy, dz);
+                    if (!level.hasChunkAt(pos)) continue;
+                    var state = level.getBlockState(pos);
+                    if (state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST)
+                            || state.is(Blocks.BARREL) || state.is(Blocks.CRAFTING_TABLE)
+                            || state.is(Blocks.FURNACE) || state.is(Blocks.BLAST_FURNACE)
+                            || state.is(Blocks.SMOKER) || state.is(Blocks.BED)
+                            || state.is(Blocks.OAK_DOOR) || state.is(Blocks.IRON_DOOR)
+                            || state.is(Blocks.OAK_TRAPDOOR) || state.is(Blocks.GLASS)
+                            || state.is(Blocks.GLASS_PANE) || state.hasBlockEntity()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
 }
