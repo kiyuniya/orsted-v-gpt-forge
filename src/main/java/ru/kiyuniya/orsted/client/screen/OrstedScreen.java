@@ -54,6 +54,6 @@ public final class OrstedScreen extends AbstractContainerScreen<OrstedMenu> {
                         + ((int) (menu.getSaturationLevel() * 10.0F)) / 10.0F),
                 60, 86, 0xD8C7A4, false);
         graphics.drawString(font, Component.literal("Руки"), 8, 90, 0xD0D0D0, false);
-        graphics.drawString(font, inventoryTitle, inventoryLabelX, inventoryLabelY, 0xD0D0D0, false);
+        graphics.drawString(font, Component.literal("Инвентарь игрока"), 8, inventoryLabelY, 0xD0D0D0, false);
     }
 }
