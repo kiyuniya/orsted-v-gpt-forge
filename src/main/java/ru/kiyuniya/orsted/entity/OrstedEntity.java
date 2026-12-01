@@ -139,7 +139,7 @@ public class OrstedEntity extends TamableAnimal {
         super.defineSynchedData();
         entityData.define(DATA_REACTION, (byte) OrstedReaction.IDLE.getId());
         entityData.define(DATA_REACTION_TICKS, 0);
-        entityData.define(DATA_MODE, (byte) OrstedMode.FOLLOW.getId());
+        entityData.define(DATA_MODE, (byte) OrstedMode.ACTIVE.getId());
     }
 
     public OrstedAwareness getAwareness() {
@@ -216,7 +216,7 @@ public class OrstedEntity extends TamableAnimal {
             tame(player);
             setOrderedToSit(false);
             playerLikeCrouching = false;
-            setMode(OrstedMode.FOLLOW);
+            setMode(OrstedMode.ACTIVE);
             if (!player.getAbilities().instabuild) {
                 held.shrink(1);
             }
@@ -497,8 +497,9 @@ public class OrstedEntity extends TamableAnimal {
         updateCrouchPose();
     }
 
+    /** Сохранено для совместимости с прежними GUI/модами; режим «сидеть» удалён. */
     public boolean isManualStayRequested() {
-        return getMode() == OrstedMode.STAY;
+        return false;
     }
 
     public OrstedMode getMode() {
@@ -858,7 +859,7 @@ public class OrstedEntity extends TamableAnimal {
         respawnProtectionTicks = Math.max(0, tag.getInt("OrstedRespawnProtectionTicks"));
         OrstedMode savedMode = tag.contains("OrstedMode")
                 ? OrstedMode.byId(Byte.toUnsignedInt(tag.getByte("OrstedMode")))
-                : (tag.getBoolean("OrstedManualStay") ? OrstedMode.STAY : OrstedMode.FOLLOW);
+                : (tag.getBoolean("OrstedManualStay") ? OrstedMode.PASSIVE : OrstedMode.ACTIVE);
         setMode(savedMode);
         setInvulnerable(respawnProtectionTicks > 0);
         if (hasBedSpawn) {
