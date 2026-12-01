@@ -77,3 +77,19 @@ Linux/macOS: `./gradlew build`
 Навигация и прыжки имитируют поведение игрока, но остаются серверной навигацией моба, а не точным воспроизведением клавиатурного ввода и коллизий игрока. Строительная эвристика также не является стопроцентным распознаванием архитектуры.
 
 GitHub Actions проверяет компиляцию Gradle. Для подтверждения поведения непосредственно в мире нужен игровой тест на клиенте Forge.
+
+
+## 0.7.0 development branch — player-like behaviour fixes
+
+The branch `feature/playerlike-brain-rework` contains an in-progress correction pass:
+- sprint now applies a real transient movement-speed modifier instead of only setting the sprint flag;
+- crouching no longer reuses the pet sit command;
+- outer skin layers are synchronized after the player animation pass;
+- idle head gestures use slower, eased motion;
+- follow catches up more decisively when the owner sprints or gets far away;
+- autonomous work pauses to return to an owner who is currently threatened;
+- item pickup and routine task polling are faster;
+- aid items are dropped into the world beside the owner instead of being inserted directly into their inventory;
+- inventory slot artwork now uses vanilla Minecraft container slot textures.
+
+This is a development branch, not a published release. The CI build must pass and the behaviour still needs an in-game Forge test before it should replace the current release.
