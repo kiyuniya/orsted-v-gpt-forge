@@ -191,7 +191,7 @@ public final class OrstedSocialBrain {
 
         if (queuedSignal == null || priority(signal) > priority(queuedSignal)) {
             queuedSignal = signal;
-            queuedTicks = 75;
+            queuedTicks = 160;
         }
     }
 
@@ -313,6 +313,9 @@ public final class OrstedSocialBrain {
                 + count(Signal.ITEM_PICKUP, 90) + count(Signal.ENTITY_INTERACT, 90);
 
         double warmth = trust * 0.012D + playfulAffinity * 0.018D;
+        double crouchIntent = signalStrength(Signal.CROUCH_TOGGLE, 55);
+        double jumpIntent = signalStrength(Signal.JUMP, 65);
+        double giftIntent = signalStrength(Signal.ITEM_GIFT, 100);
         double teamwork = cooperationAffinity * 0.018D;
         EnumMap<Response, Double> utility = new EnumMap<>(Response.class);
 
@@ -323,10 +326,10 @@ public final class OrstedSocialBrain {
         utility.put(Response.HAPPY, 0.25D + warmth + gifts * 0.22D + friendlyTouches * 0.18D);
         utility.put(Response.CURIOUS, 0.20D + teamwork + cooperation * 0.12D);
         utility.put(Response.LISTEN, 0.35D + teamwork + count(Signal.MENU_OPEN, 70) * 0.08D);
-        utility.put(Response.MIRROR_CROUCH, crouches >= 2 ? 0.65D + crouches * 0.55D + warmth : 0.0D);
-        utility.put(Response.PLAYFUL_HOP, jumps >= 2 ? 0.55D + jumps * 0.48D + warmth : 0.0D);
+        utility.put(Response.MIRROR_CROUCH, crouches >= 2 ? 0.65D + crouchIntent * 0.55D + warmth : 0.0D);
+        utility.put(Response.PLAYFUL_HOP, jumps >= 2 ? 0.55D + jumpIntent * 0.48D + warmth : 0.0D);
         utility.put(Response.GIFT_BACK, gifts > 0 && giftCooldown == 0
-                ? 0.4D + gifts * 0.30D + teamwork : 0.0D);
+                ? 0.4D + giftIntent * 0.30D + teamwork : 0.0D);
 
         // Сигнал задаёт тематическое направление, но не единственный возможный ответ.
         double signalBoost = switch (signal) {
@@ -480,6 +483,20 @@ public final class OrstedSocialBrain {
             long age = now - memory.tick();
             if (memory.signal() == signal && age >= 0 && age <= window) {
                 result++;
+            }
+        }
+        return result;
+    }
+
+    /** Сумма сигналов с учётом силы события и затухания старых наблюдений. */
+    private double signalStrength(Signal signal, int window) {
+        double result = 0.0D;
+        long now = orsted.tickCount;
+        for (Memory memory : recent) {
+            long age = now - memory.tick();
+            if (memory.signal() == signal && age >= 0 && age <= window) {
+                double decay = 1.0D - (double) age / Math.max(1.0D, window);
+                result += memory.strength() * decay;
             }
         }
         return result;
