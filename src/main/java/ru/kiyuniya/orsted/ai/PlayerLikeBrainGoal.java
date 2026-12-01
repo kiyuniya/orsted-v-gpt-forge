@@ -106,8 +106,10 @@ public final class PlayerLikeBrainGoal extends Goal {
         Vec3 ownerMotion = owner.getDeltaMovement();
         double ownerSpeed = Math.sqrt(ownerMotion.x * ownerMotion.x + ownerMotion.z * ownerMotion.z);
         boolean ownerRunning = owner.isSprinting() && ownerSpeed > 0.025D;
-        boolean needsToCatchUp = distanceSqr > 12.25D;
-        boolean imitateRun = ownerRunning && (needsToCatchUp || distanceSqr > 6.25D);
+        boolean needsToCatchUp = distanceSqr > 25.0D;
+        boolean imitateRun = distanceSqr > 100.0D
+                || (ownerRunning && distanceSqr > 4.0D)
+                || (needsToCatchUp && ownerSpeed > 0.018D);
         orsted.setPlayerLikeRunning(imitateRun && !stealthShift);
 
         // Выбираем позицию за плечом владельца, а не просто координаты его ног.
@@ -150,8 +152,10 @@ public final class PlayerLikeBrainGoal extends Goal {
             orsted.getNavigation().stop();
             orsted.getLookControl().setLookAt(owner, 30.0F, 35.0F);
         } else {
-            double speed = imitateRun ? 1.42D : (ownerSpeed > 0.035D ? 1.18D : 1.0D);
-            if (orsted.isPlayerLikeCrouching()) speed = Math.min(speed, 0.72D);
+            double speed = imitateRun
+                    ? (distanceSqr > 100.0D ? 1.85D : 1.62D)
+                    : (ownerSpeed > 0.035D ? 1.28D : 1.12D);
+            if (orsted.isPlayerLikeCrouching()) speed = Math.min(speed, 0.62D);
             repathTicks--;
             if (repathTicks <= 0 || lastDestination == null
                     || destination.distanceToSqr(lastDestination) > 1.0D
