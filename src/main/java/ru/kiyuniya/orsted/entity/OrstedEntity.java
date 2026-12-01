@@ -27,7 +27,9 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.DiggerItem;
+import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.ShovelItem;
+import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.ShearsItem;
 import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.ItemStack;
@@ -280,7 +282,9 @@ public class OrstedEntity extends TamableAnimal {
     }
 
     public static boolean isUtilityTool(ItemStack stack) {
-        return !stack.isEmpty() && (stack.getItem() instanceof DiggerItem
+        return !stack.isEmpty() && (stack.getItem() instanceof PickaxeItem
+                || stack.getItem() instanceof ShovelItem
+                || stack.getItem() instanceof HoeItem
                 || stack.getItem() instanceof ShearsItem
                 || stack.getItem() instanceof FishingRodItem);
     }
