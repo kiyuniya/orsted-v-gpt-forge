@@ -486,7 +486,11 @@ public final class OrstedSocialBrain {
                 || owner.isSleeping() || owner.isPassenger() || owner.isFallFlying()
                 || owner.isBlocking() || owner.hurtTime > 0) return false;
         if (OrstedContext.isOwnerInCriticalCondition(owner)) return false;
-        if (orsted.distanceToSqr(owner) > 144.0D) return false;
+        double distanceSqr = orsted.distanceToSqr(owner);
+        if (distanceSqr > 144.0D) return false;
+        // Не пытается общаться жестами, когда владелец быстро уходит и ему нужно догонять.
+        if ((owner.isSprinting() || owner.getDeltaMovement().horizontalDistanceSqr() > 0.035D)
+                && distanceSqr > 9.0D) return false;
         return !OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition())
                 && quietTicks <= 0;
     }
