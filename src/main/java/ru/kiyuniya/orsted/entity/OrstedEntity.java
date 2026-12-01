@@ -43,6 +43,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import ru.kiyuniya.orsted.ai.PlayerLikeBrainGoal;
 import ru.kiyuniya.orsted.ai.OrstedAwareness;
+import ru.kiyuniya.orsted.ai.OrstedAidSystem;
+import ru.kiyuniya.orsted.ai.OrstedAttentionSystem;
+import ru.kiyuniya.orsted.ai.OrstedIndependentWorkGoal;
 import ru.kiyuniya.orsted.data.OrstedConfig;
 import ru.kiyuniya.orsted.inventory.OrstedMenu;
 
@@ -55,7 +58,9 @@ public class OrstedEntity extends TamableAnimal {
             SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Integer> DATA_REACTION_TICKS =
             SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.INT);
-    private static final int INVENTORY_SIZE = 18;
+    private static final EntityDataAccessor<Byte> DATA_MODE =
+            SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.BYTE);
+    private static final int INVENTORY_SIZE = 27;
     private static final int MAX_FOOD = 20;
 
     private final ItemStackHandler inventory = new ItemStackHandler(INVENTORY_SIZE) {
@@ -78,8 +83,10 @@ public class OrstedEntity extends TamableAnimal {
     private boolean wasOnGround = true;
     private boolean playerLikeCrouching;
     private boolean playerLikeRunning;
-    private boolean manualStay;
+    private OrstedIndependentWorkGoal independentWorkGoal;
     private final OrstedAwareness awareness = new OrstedAwareness(this);
+    private final OrstedAidSystem aidSystem = new OrstedAidSystem(this);
+    private final OrstedAttentionSystem attentionSystem = new OrstedAttentionSystem(this);
 
     public OrstedEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
@@ -107,6 +114,8 @@ public class OrstedEntity extends TamableAnimal {
         // Один мозг управляет всем поведением: следование, поза, движение, прыжки и idle.
         // Мы намеренно не добавляем типичные FollowOwner/RandomStroll цели мобов.
         goalSelector.addGoal(0, new PlayerLikeBrainGoal(this));
+        independentWorkGoal = new OrstedIndependentWorkGoal(this);
+        goalSelector.addGoal(1, independentWorkGoal);
     }
 
     @Override
@@ -114,6 +123,7 @@ public class OrstedEntity extends TamableAnimal {
         super.defineSynchedData();
         entityData.define(DATA_REACTION, (byte) OrstedReaction.IDLE.getId());
         entityData.define(DATA_REACTION_TICKS, 0);
+        entityData.define(DATA_MODE, (byte) OrstedMode.FOLLOW.getId());
     }
 
     public OrstedAwareness getAwareness() {
@@ -190,7 +200,7 @@ public class OrstedEntity extends TamableAnimal {
             tame(player);
             setOrderedToSit(false);
             playerLikeCrouching = false;
-            manualStay = false;
+            setMode(OrstedMode.FOLLOW);
             if (!player.getAbilities().instabuild) {
                 held.shrink(1);
             }
@@ -203,7 +213,14 @@ public class OrstedEntity extends TamableAnimal {
             return InteractionResult.CONSUME;
         }
 
-        if (player.isShiftKeyDown()) {
+        if (player.isShiftKeyDown() && held.isEmpty()) {
+            OrstedMode nextMode = getMode().toggleFollowAutonomous();
+            setMode(nextMode);
+            player.displayClientMessage(Component.literal("Орстед: " + nextMode.getDisplayName()), true);
+            return InteractionResult.CONSUME;
+        }
+
+        if (held.isEmpty()) {
             if (player instanceof ServerPlayer serverPlayer) {
                 NetworkHooks.openScreen(serverPlayer,
                         new SimpleMenuProvider((id, playerInventory, ignored) -> new OrstedMenu(id, playerInventory, this),
@@ -223,8 +240,7 @@ public class OrstedEntity extends TamableAnimal {
             return InteractionResult.CONSUME;
         }
 
-        manualStay = !manualStay;
-        setPlayerLikeCrouching(manualStay);
+        setMode(getMode().toggleFollowAutonomous());
         return InteractionResult.CONSUME;
     }
 
@@ -393,6 +409,8 @@ public class OrstedEntity extends TamableAnimal {
         }
 
         awareness.tick();
+        aidSystem.tick();
+        attentionSystem.tick();
         tickReaction();
         updateFoodAndRegeneration();
         if (tickCount % 20 == 0) {
@@ -411,7 +429,7 @@ public class OrstedEntity extends TamableAnimal {
     }
 
     private void updateCrouchPose() {
-        boolean crouching = isOrderedToSit() || playerLikeCrouching;
+        boolean crouching = getMode() == OrstedMode.STAY || isOrderedToSit() || playerLikeCrouching;
         setShiftKeyDown(crouching);
         if (getPose() != Pose.SLEEPING && getPose() != Pose.SWIMMING) {
             setPose(crouching ? Pose.CROUCHING : Pose.STANDING);
@@ -426,7 +444,36 @@ public class OrstedEntity extends TamableAnimal {
     }
 
     public boolean isManualStayRequested() {
-        return manualStay;
+        return getMode() == OrstedMode.STAY;
+    }
+
+    public OrstedMode getMode() {
+        return OrstedMode.byId(Byte.toUnsignedInt(entityData.get(DATA_MODE)));
+    }
+
+    public void setMode(OrstedMode mode) {
+        if (level().isClientSide || mode == null) return;
+        entityData.set(DATA_MODE, (byte) mode.getId());
+        getNavigation().stop();
+        setPlayerLikeRunning(false);
+        setPlayerLikeCrouching(mode == OrstedMode.STAY);
+        if (mode != OrstedMode.AUTONOMOUS && independentWorkGoal != null) {
+            independentWorkGoal.interruptForHit(1);
+        }
+    }
+
+    public boolean isWorkBusy() {
+        return independentWorkGoal != null && independentWorkGoal.isBusy();
+    }
+
+    public void interruptCurrentWork(int ticks) {
+        if (independentWorkGoal != null) independentWorkGoal.interruptForHit(ticks);
+        getNavigation().stop();
+    }
+
+    /** Сохраняет предметы, добытые автономными задачами. */
+    public boolean storeItemFromWork(ItemStack stack) {
+        return storeItem(stack);
     }
 
     public boolean isPlayerLikeCrouching() {
@@ -684,7 +731,7 @@ public class OrstedEntity extends TamableAnimal {
         tag.put("OrstedInventory", inventory.serializeNBT());
         tag.putBoolean("OrstedHasBedSpawn", hasBedSpawn);
         tag.putInt("OrstedRespawnProtectionTicks", respawnProtectionTicks);
-        tag.putBoolean("OrstedManualStay", manualStay);
+        tag.putByte("OrstedMode", (byte) getMode().getId());
         if (hasBedSpawn) {
             tag.putLong("OrstedBedPos", bedSpawnPos.asLong());
             tag.putString("OrstedBedDimension", bedSpawnDimension);
@@ -701,8 +748,10 @@ public class OrstedEntity extends TamableAnimal {
         }
         hasBedSpawn = tag.getBoolean("OrstedHasBedSpawn");
         respawnProtectionTicks = Math.max(0, tag.getInt("OrstedRespawnProtectionTicks"));
-        manualStay = tag.getBoolean("OrstedManualStay");
-        setPlayerLikeCrouching(manualStay);
+        OrstedMode savedMode = tag.contains("OrstedMode")
+                ? OrstedMode.byId(Byte.toUnsignedInt(tag.getByte("OrstedMode")))
+                : (tag.getBoolean("OrstedManualStay") ? OrstedMode.STAY : OrstedMode.FOLLOW);
+        setMode(savedMode);
         setInvulnerable(respawnProtectionTicks > 0);
         if (hasBedSpawn) {
             bedSpawnPos = BlockPos.of(tag.getLong("OrstedBedPos"));
