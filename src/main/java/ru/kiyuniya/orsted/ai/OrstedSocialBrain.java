@@ -409,7 +409,7 @@ public final class OrstedSocialBrain {
 
     private boolean canRespond(Player owner) {
         if (owner == null || !owner.isAlive() || owner.level() != orsted.level()) return false;
-        if (orsted.getMode() == OrstedMode.PASSIVE || orsted.isWorkBusy()) return false;
+        if (orsted.getMode() == OrstedMode.PASSIVE || orsted.isPerformingAutonomousTask()) return false;
         if (owner.containerMenu != owner.inventoryMenu || owner.isUsingItem()
                 || owner.isSleeping() || owner.isPassenger() || owner.isFallFlying()
                 || owner.isBlocking() || owner.hurtTime > 0) return false;
