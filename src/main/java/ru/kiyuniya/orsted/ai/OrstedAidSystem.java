@@ -30,6 +30,11 @@ public final class OrstedAidSystem {
         if (!(orsted.getOwner() instanceof Player owner) || !owner.isAlive()
                 || owner.level() != orsted.level()) return;
 
+        // Никаких передач, пока игрок занят интерфейсом, едой, блокировкой или важным действием.
+        if (OrstedContext.isUsingInterface(owner) || owner.isUsingItem()
+                || owner.isSleeping() || owner.isPassenger() || owner.isFallFlying()
+                || owner.isBlocking()) return;
+
         int food = owner.getFoodData().getFoodLevel();
         float healthRatio = owner.getHealth() / Math.max(1.0F, owner.getMaxHealth());
         if (healthRatio <= 0.45F || food <= 9) {
@@ -37,9 +42,6 @@ public final class OrstedAidSystem {
             orsted.setReactionFromAwareness(OrstedReaction.WORRIED, 28);
         }
 
-        // Не открываем и не меняем инвентарь игрока за его спиной во время другого GUI.
-        if (OrstedContext.isUsingInterface(owner) || owner.isUsingItem()
-                || owner.isSleeping() || owner.isPassenger()) return;
 
         shareSurplus(owner, Items.TORCH, 4, 10);
         shareSurplus(owner, Items.COBBLESTONE, 8, 24);
