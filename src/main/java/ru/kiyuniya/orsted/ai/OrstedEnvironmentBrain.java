@@ -8,7 +8,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.TamableAnimal;
+import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.npc.Villager;
@@ -87,7 +87,7 @@ public final class OrstedEnvironmentBrain {
                 if (water != null) {
                     preparedBoat = createBoat(level, water);
                     if (preparedBoat != null) {
-                        preparedBoatTicks = 0;
+                        pendingBoatTicks = 0;
                         preparedBoatWasUsed = false;
                         boatCooldown = 100;
                         orsted.setReactionFromAwareness(OrstedReaction.INTERESTED, 30);
@@ -315,7 +315,7 @@ public final class OrstedEnvironmentBrain {
                 reactAt(OrstedReaction.CURIOUS, position.above(4), 34);
             } else if (biome.is(BiomeTags.IS_FOREST) || biome.is(BiomeTags.IS_JUNGLE)) {
                 reactAt(OrstedReaction.INTERESTED, position.offset(3, 1, 0), 28);
-            } else if (biome.is(BiomeTags.IS_DESERT)) {
+            } else if (key.contains("desert")) {
                 reactAt(OrstedReaction.CURIOUS, position.offset(2, 1, 2), 28);
             }
         }
