@@ -4,6 +4,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.living.LivingHealEvent;
@@ -12,6 +13,7 @@ import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import ru.kiyuniya.orsted.OrstedMod;
@@ -117,6 +119,32 @@ public final class OrstedEvents {
         AABB area = wearer.getBoundingBox().inflate(12.0D, 6.0D, 12.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             if (observer.getOwner() == wearer) observer.getAwareness().onOwnerEquipmentChanged(wearer);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onSoundAtPosition(PlayLevelSoundEvent.AtPosition event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        float volume = event.getOriginalVolume();
+        if (volume < 0.22F) return;
+
+        Vec3 soundPosition = event.getPosition();
+        AABB area = new AABB(soundPosition, soundPosition).inflate(16.0D, 8.0D, 16.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            observer.getAwareness().onSoundHeard(soundPosition, event.getSource(), volume);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onSoundAtEntity(PlayLevelSoundEvent.AtEntity event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        float volume = event.getOriginalVolume();
+        if (volume < 0.22F) return;
+
+        Vec3 soundPosition = event.getEntity().position();
+        AABB area = event.getEntity().getBoundingBox().inflate(16.0D, 8.0D, 16.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            observer.getAwareness().onSoundHeard(soundPosition, event.getSource(), volume);
         }
     }
 }
