@@ -63,6 +63,18 @@ public final class OrstedEvents {
         }
 
         if (!(victim.level() instanceof ServerLevel level)) return;
+
+        // Если владелец ударил враждебного моба, его Орстед получает ту же цель
+        // сразу, даже если моб ещё не успел переключить агрессию на компаньона.
+        if (event.getSource().getEntity() instanceof Player attacker) {
+            AABB ownerArea = attacker.getBoundingBox().inflate(24.0D, 12.0D, 24.0D);
+            for (OrstedEntity companion : level.getEntitiesOfClass(OrstedEntity.class, ownerArea)) {
+                if (companion.getOwner() == attacker) {
+                    companion.getCombat().onOwnerAttacked(victim);
+                }
+            }
+        }
+
         AABB area = victim.getBoundingBox().inflate(14.0D, 7.0D, 14.0D);
         for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
             observer.getEnvironmentBrain().onDamage(victim, event.getSource());
