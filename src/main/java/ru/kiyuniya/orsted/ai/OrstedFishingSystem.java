@@ -38,6 +38,9 @@ public final class OrstedFishingSystem {
     private int searchCooldown;
     private int castCooldown;
     private boolean active;
+    private int equippedRodSlot = -1;
+    private ItemStack stowedMainHand = ItemStack.EMPTY;
+    private boolean swappedRodIntoHand;
 
     public OrstedFishingSystem(OrstedEntity orsted) {
         this.orsted = orsted;
@@ -48,6 +51,7 @@ public final class OrstedFishingSystem {
     }
 
     public void cancel() {
+        restoreFishingRod();
         waterTarget = null;
         shoreTarget = null;
         waitTicks = 0;
@@ -91,6 +95,7 @@ public final class OrstedFishingSystem {
             waterTarget = spot.water();
             shoreTarget = spot.shore();
             active = true;
+            equipRodForFishing();
             waitTicks = -1;
         }
 
@@ -110,7 +115,7 @@ public final class OrstedFishingSystem {
         if (waitTicks < 0) {
             int lure = rod.getEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.FISHING_SPEED);
             waitTicks = Math.max(50, 180 + orsted.getRandom().nextInt(180) - lure * 25);
-            orsted.swing(InteractionHand.MAIN_HAND);
+            orsted.swing(getFishingHand());
             orsted.setReactionFromAwareness(OrstedReaction.INTERESTED, 24);
             return true;
         }
@@ -118,6 +123,7 @@ public final class OrstedFishingSystem {
         if (waitTicks-- > 0) return true;
 
         catchFish(level, rod);
+        restoreFishingRod();
         active = false;
         waterTarget = null;
         shoreTarget = null;
@@ -153,10 +159,51 @@ public final class OrstedFishingSystem {
         }
         level.playSound(null, waterTarget, SoundEvents.FISHING_BOBBER_SPLASH,
                 SoundSource.NEUTRAL, 0.55F, 0.9F + orsted.getRandom().nextFloat() * 0.2F);
-        orsted.swing(InteractionHand.MAIN_HAND);
+        orsted.swing(getFishingHand());
         if (caught > 0) {
             orsted.setReactionFromAwareness(OrstedReaction.RELIEVED, 26);
         }
+    }
+
+
+    /** Временно берёт удочку в основную руку, сохраняя прежний предмет до конца рыбалки. */
+    private void equipRodForFishing() {
+        if (orsted.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.FISHING_ROD)
+                || orsted.getItemBySlot(EquipmentSlot.OFFHAND).is(Items.FISHING_ROD)) return;
+
+        ItemStackHandler inventory = orsted.getInventory();
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            if (!inventory.getStackInSlot(slot).is(Items.FISHING_ROD)) continue;
+            ItemStack rod = inventory.extractItem(slot, 1, false);
+            if (rod.isEmpty()) return;
+
+            equippedRodSlot = slot;
+            stowedMainHand = orsted.getItemBySlot(EquipmentSlot.MAINHAND);
+            orsted.setItemSlot(EquipmentSlot.MAINHAND, rod);
+            swappedRodIntoHand = true;
+            return;
+        }
+    }
+
+    private InteractionHand getFishingHand() {
+        return orsted.getItemBySlot(EquipmentSlot.OFFHAND).is(Items.FISHING_ROD)
+                ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+    }
+
+    private void restoreFishingRod() {
+        if (!swappedRodIntoHand) return;
+        ItemStack held = orsted.getItemBySlot(EquipmentSlot.MAINHAND);
+        if (held.is(Items.FISHING_ROD)) {
+            ItemStack remainder = orsted.getInventory().insertItem(equippedRodSlot, held.copy(), false);
+            if (!remainder.isEmpty()) orsted.spawnAtLocation(remainder);
+            orsted.setItemSlot(EquipmentSlot.MAINHAND, stowedMainHand);
+        } else if (!stowedMainHand.isEmpty()) {
+            // Боевое поведение могло уже заменить удочку оружием — не затираем новое оружие.
+            if (!orsted.storeItemFromWork(stowedMainHand.copy())) orsted.spawnAtLocation(stowedMainHand.copy());
+        }
+        stowedMainHand = ItemStack.EMPTY;
+        equippedRodSlot = -1;
+        swappedRodIntoHand = false;
     }
 
     private FishingSpot findFishingSpot(ServerLevel level) {
