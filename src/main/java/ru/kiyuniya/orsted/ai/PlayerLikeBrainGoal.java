@@ -129,7 +129,7 @@ public final class PlayerLikeBrainGoal extends Goal {
         updateOwnerActivity(owner);
         boolean ownerAfk = ownerStillTicks >= 20 * 7;
 
-        boolean mimicCrouch = owner.isCrouching() && distanceSqr <= 144.0D;
+        boolean mimicCrouch = owner.isCrouching() && distanceSqr <= 576.0D;
         boolean socialCrouch = orsted.getSocialBrain().wantsCrouchEcho();
         boolean afkCrouch = ownerAfk && distanceSqr <= 9.0D;
         boolean stealthCrouch = stealthZone;

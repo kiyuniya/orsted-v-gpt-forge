@@ -141,7 +141,7 @@ public class OrstedEntity extends TamableAnimal {
                 .add(Attributes.MAX_HEALTH, 50.0D)
                 // Кулаки игрока: урон оружия добавляется модификаторами предмета в основной руке.
                 .add(Attributes.ATTACK_DAMAGE, 1.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.115D)
+                .add(Attributes.MOVEMENT_SPEED, 0.13D)
                 .add(Attributes.FOLLOW_RANGE, 32.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.0D);
     }
@@ -726,6 +726,17 @@ public class OrstedEntity extends TamableAnimal {
             getNavigation().stop();
             setPlayerLikeRunning(false);
         }
+
+        // Any active navigation is treated as sprinting, including independent work.
+        // Crouching, swimming, passengers, and sleeping keep their normal movement state.
+        boolean shouldSprint = !getNavigation().isDone()
+                && !isPassenger()
+                && !isInWaterOrBubble()
+                && !isSleeping()
+                && !isPlayerLikeCrouching()
+                && activityInterruptTicks <= 0;
+        setPlayerLikeRunning(shouldSprint);
+
         awareness.tick();
         environmentBrain.tick();
         socialBrain.tick();
@@ -835,7 +846,7 @@ public class OrstedEntity extends TamableAnimal {
         if (running) {
             if (movement.getModifier(PLAYER_SPRINT_BOOST_ID) == null) {
                 movement.addTransientModifier(new AttributeModifier(
-                        PLAYER_SPRINT_BOOST_ID, "Orsted player sprint boost", 0.30D,
+                        PLAYER_SPRINT_BOOST_ID, "Orsted player sprint boost", 0.35D,
                         AttributeModifier.Operation.MULTIPLY_TOTAL));
             }
         } else {
