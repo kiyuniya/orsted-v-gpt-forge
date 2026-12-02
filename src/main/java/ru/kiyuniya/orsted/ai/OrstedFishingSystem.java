@@ -39,7 +39,6 @@ public final class OrstedFishingSystem {
     private int castCooldown;
     private boolean active;
     private int equippedRodSlot = -1;
-    private ItemStack stowedMainHand = ItemStack.EMPTY;
     private boolean swappedRodIntoHand;
 
     public OrstedFishingSystem(OrstedEntity orsted) {
@@ -176,7 +175,12 @@ public final class OrstedFishingSystem {
             if (rod.isEmpty()) return;
 
             equippedRodSlot = slot;
-            stowedMainHand = orsted.getItemBySlot(EquipmentSlot.MAINHAND);
+            ItemStack previous = orsted.getItemBySlot(EquipmentSlot.MAINHAND);
+            if (!previous.isEmpty() && !orsted.storeItemFromWork(previous.copy())) {
+                inventory.insertItem(slot, rod, false);
+                equippedRodSlot = -1;
+                return;
+            }
             orsted.setItemSlot(EquipmentSlot.MAINHAND, rod);
             swappedRodIntoHand = true;
             return;
@@ -194,12 +198,8 @@ public final class OrstedFishingSystem {
         if (held.is(Items.FISHING_ROD)) {
             ItemStack remainder = orsted.getInventory().insertItem(equippedRodSlot, held.copy(), false);
             if (!remainder.isEmpty()) orsted.spawnAtLocation(remainder);
-            orsted.setItemSlot(EquipmentSlot.MAINHAND, stowedMainHand);
-        } else if (!stowedMainHand.isEmpty()) {
-            // Боевое поведение могло уже заменить удочку оружием — не затираем новое оружие.
-            if (!orsted.storeItemFromWork(stowedMainHand.copy())) orsted.spawnAtLocation(stowedMainHand.copy());
+            orsted.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         }
-        stowedMainHand = ItemStack.EMPTY;
         equippedRodSlot = -1;
         swappedRodIntoHand = false;
     }
