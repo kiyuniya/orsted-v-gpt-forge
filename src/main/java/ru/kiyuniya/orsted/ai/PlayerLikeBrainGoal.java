@@ -555,7 +555,7 @@ public final class PlayerLikeBrainGoal extends Goal {
             }
             workPlanner.stop();
             workStarted = false;
-            workStartDelay = 35;
+            workStartDelay = 10;
         }
         handleUnownedIdle();
     }
