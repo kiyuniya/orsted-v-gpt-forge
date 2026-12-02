@@ -6,10 +6,12 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.items.ItemStackHandler;
+import ru.kiyuniya.orsted.data.OrstedConfig;
 import ru.kiyuniya.orsted.data.OrstedWorldMemory;
 import ru.kiyuniya.orsted.entity.OrstedEntity;
 import ru.kiyuniya.orsted.entity.OrstedMode;
@@ -44,6 +46,8 @@ public final class PlayerLikeBrainGoal extends Goal {
     private int idleLookTicks;
     private int jumpCooldown;
     private int bridgeCooldown;
+    private int bridgeCrouchTicks;
+    private int torchCooldown;
     private int workStartDelay;
     private boolean workStarted;
     private boolean stealthZone;
@@ -56,12 +60,12 @@ public final class PlayerLikeBrainGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return orsted.isTame();
+        return true;
     }
 
     @Override
     public boolean canContinueToUse() {
-        return orsted.isAlive() && orsted.isTame();
+        return orsted.isAlive();
     }
 
     @Override
@@ -87,18 +91,31 @@ public final class PlayerLikeBrainGoal extends Goal {
 
         if (jumpCooldown > 0) jumpCooldown--;
         if (bridgeCooldown > 0) bridgeCooldown--;
+        if (bridgeCrouchTicks > 0) bridgeCrouchTicks--;
 
         if (orsted.tickCount % 20 == 0) {
             stealthZone = OrstedContext.shouldStayQuiet(orsted.level(), orsted.blockPosition());
         }
 
         LivingEntity ownerEntity = orsted.getOwner();
-        if (!(ownerEntity instanceof Player owner) || !owner.isAlive()
-                || owner.level() != orsted.level()) {
+        boolean ownerPresent = ownerEntity instanceof Player present && present.isAlive()
+                && present.level() == orsted.level();
+
+        // Бой и добыча еды имеют приоритет над сопровождением и работой.
+        // Это же работает без владельца: Орстед защищает себя и кормится сам.
+        if (orsted.getCombat().tick(ownerPresent ? (Player) ownerEntity : null)) {
             cancelCurrentTask();
-            handleUnownedIdle();
             return;
         }
+
+        maybePlaceTorch();
+
+        if (!ownerPresent) {
+            // Владелец не в сети, в другом измерении или мёртв — Орстед живёт своей жизнью.
+            handleOwnerless();
+            return;
+        }
+        Player owner = (Player) ownerEntity;
 
         // Ванильные сущности-транспорт и модовые стулья, использующие passenger API.
         if (synchronizeVehicle(owner)) {
@@ -116,11 +133,15 @@ public final class PlayerLikeBrainGoal extends Goal {
         boolean socialCrouch = orsted.getSocialBrain().wantsCrouchEcho();
         boolean afkCrouch = ownerAfk && distanceSqr <= 9.0D;
         boolean stealthCrouch = stealthZone;
-        orsted.setPlayerLikeCrouching(mimicCrouch || socialCrouch || afkCrouch || stealthCrouch);
+        // Игрок приседает на краю обрыва, когда стоит или аккуратно двигается, и крадётся рядом с опасными мобами.
+        boolean edgeCrouch = (ownerAfk || owner.isCrouching() || ownerStillTicks > 20) && nearDangerousEdge();
+        orsted.setPlayerLikeCrouching(mimicCrouch || socialCrouch || afkCrouch || stealthCrouch
+                || edgeCrouch || bridgeCrouchTicks > 0 || orsted.getCombat().wantsStealth()
+                || orsted.getAmbient().wantsCrouch());
 
         // Если владелец получил урон, любое мирное занятие отменяется.
-        // Орстед не нападает и не достаёт атакующие предметы: он возвращается,
-        // держится рядом, перекрывает опасное направление и помогает отступить.
+        // Враждебных мобов отбивает боевая система (выше по стеку); для остальных угроз
+        // Орстед возвращается, держится рядом, перекрывает опасное направление и помогает отступить.
         LivingEntity recentAttacker = findNearbyThreat(owner);
         if (recentAttacker != null) {
             cancelCurrentTask();
@@ -150,8 +171,13 @@ public final class PlayerLikeBrainGoal extends Goal {
 
         // Активные задачи уступают сопровождению при движении владельца или большой дистанции.
         boolean ownerMoving = ownerSpeed > 0.012D;
-        boolean mustFollow = distanceSqr > 36.0D
-                || (ownerMoving && distanceSqr > 7.0D)
+        // «Своя воля»: если владелец давно стоит на месте, Орстед может отойти по собственным делам
+        // в пределах заданного радиуса. Как только владелец двинется, Орстед возвращается к сопровождению.
+        double freeWillRadius = OrstedConfig.FREE_WILL_RADIUS.get();
+        boolean freeWill = orsted.getMode() != OrstedMode.PASSIVE
+                && ownerStillTicks >= OrstedConfig.FREE_WILL_AFTER_SECONDS.get() * 20
+                && !ownerBusy && distanceSqr <= freeWillRadius * freeWillRadius;
+        boolean mustFollow = (!freeWill && (distanceSqr > 36.0D || (ownerMoving && distanceSqr > 7.0D)))
                 || ownerBusy;
 
         if (mustFollow) {
@@ -170,7 +196,7 @@ public final class PlayerLikeBrainGoal extends Goal {
         // В активном режиме работа начинается только рядом с неподвижным владельцем.
         // Если игрок снова двинулся, планировщик сразу отдаёт ему приоритет.
         if (!workStarted && workStartDelay > 0) workStartDelay--;
-        if (!workStarted && workStartDelay <= 0 && distanceSqr <= 100.0D && !ownerMoving) {
+        if (!workStarted && workStartDelay <= 0 && (distanceSqr <= 100.0D || freeWill) && !ownerMoving) {
             workPlanner.start();
             workStarted = true;
         }
@@ -259,6 +285,8 @@ public final class PlayerLikeBrainGoal extends Goal {
         if (attacker == null || !attacker.isAlive() || attacker.level() != owner.level()) return null;
         if (owner.distanceToSqr(attacker) > 18.0D * 18.0D) return null;
         if (attacker instanceof Player player && (player.isCreative() || player.isSpectator())) return null;
+        // Враждебных мобов отбивает боевая система; отступление остаётся для остальных угроз.
+        if (orsted.getCombat().handles(attacker)) return null;
         return attacker;
     }
 
@@ -295,6 +323,8 @@ public final class PlayerLikeBrainGoal extends Goal {
         boolean catchUp = distanceSqr > 25.0D;
         boolean run = catchUp || (ownerRunning && distanceSqr > 5.0D);
         orsted.setPlayerLikeRunning(run && !stealthZone && !owner.isCrouching());
+        // Привычка игроков: на длинной дистанции бежать прыжками.
+        if (run && !stealthZone && distanceSqr > 36.0D) orsted.tryBunnyHop();
 
         Vec3 forward = new Vec3(ownerMotion.x, 0.0D, ownerMotion.z);
         if (forward.lengthSqr() < 0.0004D) {
@@ -347,7 +377,7 @@ public final class PlayerLikeBrainGoal extends Goal {
 
         // Если путь упёрся в краткий разрыв, активный Орстед может поставить
         // один безопасный блок-мост из собственного запаса.
-        if (orsted.getMode().isActive() && run
+        if (orsted.getMode().isActive()
                 && (orsted.horizontalCollision || orsted.getNavigation().isDone())
                 && distanceSqr > 16.0D && bridgeCooldown <= 0) {
             tryBuildShortBridge(destination);
@@ -400,6 +430,8 @@ public final class PlayerLikeBrainGoal extends Goal {
         if (one.isEmpty()) return;
         if (level.setBlock(bridgePos, placedState, 3)) {
             bridgeCooldown = 30;
+            // Игрок строит мост, приседая (шифт), чтобы не сорваться с края.
+            bridgeCrouchTicks = 25;
             orsted.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
             orsted.setReactionFromAwareness(OrstedReaction.INTERESTED, 18);
         } else {
@@ -482,6 +514,126 @@ public final class PlayerLikeBrainGoal extends Goal {
                 orsted.getLookControl().setLookAt(glance.x, glance.y, glance.z);
             }
         }
+    }
+
+    /**
+     * Самостоятельная жизнь без владельца: работа и разведка рядом, поход к кровати ночью.
+     * Бой и поиск еды уже обработаны боевой системой выше по стеку.
+     */
+    private void handleOwnerless() {
+        if (orsted.isPassenger()) orsted.stopRiding();
+
+        boolean selfDirected = orsted.isTame() && OrstedConfig.SELF_DIRECTED_WITHOUT_OWNER.get()
+                && orsted.getMode().isActive();
+        if (!selfDirected) {
+            cancelCurrentTask();
+            handleUnownedIdle();
+            return;
+        }
+
+        if (goHomeToSleep()) {
+            cancelCurrentTask();
+            return;
+        }
+
+        orsted.setPlayerLikeCrouching(stealthZone || nearDangerousEdge() || orsted.getCombat().wantsStealth()
+                || orsted.getAmbient().wantsCrouch());
+        if (!workStarted && workStartDelay > 0) workStartDelay--;
+        if (!workStarted && workStartDelay <= 0) {
+            workPlanner.start();
+            workStarted = true;
+        }
+        if (workStarted) {
+            workPlanner.tick();
+            if (workPlanner.isBusy()) {
+                if (orsted.isPlayerLikeRunning() && stealthZone) orsted.setPlayerLikeRunning(false);
+                return;
+            }
+            workPlanner.stop();
+            workStarted = false;
+            workStartDelay = 35;
+        }
+        handleUnownedIdle();
+    }
+
+    /** Ночью идёт к своей кровати; засыпание выполняет сама сущность, когда подойдёт достаточно близко. */
+    private boolean goHomeToSleep() {
+        long time = orsted.level().getDayTime() % 24000L;
+        boolean night = time >= 13000L && time <= 23000L;
+        if (!night) return false;
+        if (orsted.isSleeping()) return true;
+        BlockPos bed = orsted.getSavedBedPosition();
+        if (bed == null) return false;
+        if (orsted.distanceToSqr(Vec3.atCenterOf(bed)) <= 6.25D) {
+            orsted.getNavigation().stop();
+            orsted.setPlayerLikeRunning(false);
+            return true;
+        }
+        orsted.setPlayerLikeRunning(false);
+        if (orsted.getNavigation().isDone() || repathTicks-- <= 0) {
+            orsted.getNavigation().moveTo(bed.getX() + 0.5D, bed.getY(), bed.getZ() + 0.5D, 1.0D);
+            repathTicks = 40;
+        }
+        return true;
+    }
+
+    /** Как игрок, ставит факел в тёмном месте, чтобы рядом не спавнились мобы (если есть факелы). */
+    private void maybePlaceTorch() {
+        if (torchCooldown > 0) {
+            torchCooldown--;
+            return;
+        }
+        torchCooldown = 40;
+        if (!orsted.getMode().isActive() || stealthZone || orsted.isInWaterOrBubble() || !orsted.onGround()) return;
+        if (!(orsted.level() instanceof ServerLevel level)) return;
+        BlockPos pos = orsted.blockPosition();
+        if (level.getMaxLocalRawBrightness(pos) > 7) return;
+
+        var torch = Blocks.TORCH.defaultBlockState();
+        if (!level.isEmptyBlock(pos) || !torch.canSurvive(level, pos)) return;
+        if (!OrstedWorldMemory.isSafeToBuild(level, pos)) return;
+
+        ItemStackHandler storage = orsted.getInventory();
+        for (int slot = 0; slot < storage.getSlots(); slot++) {
+            if (!storage.getStackInSlot(slot).is(net.minecraft.world.item.Items.TORCH)) continue;
+            storage.extractItem(slot, 1, false);
+            level.setBlock(pos, torch, 3);
+            level.playSound(null, pos, net.minecraft.sounds.SoundEvents.WOOD_PLACE,
+                    net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
+            orsted.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+            return;
+        }
+    }
+
+    private boolean edgeCached;
+
+    /** Стоит ли Орстед рядом с обрывом глубиной от 3 блоков (воду под обрывом считаем безопасной). */
+    private boolean nearDangerousEdge() {
+        if (orsted.tickCount % 5 == 0) edgeCached = computeEdge();
+        return edgeCached;
+    }
+
+    private boolean computeEdge() {
+        if (!orsted.onGround() || orsted.isInWaterOrBubble()) return false;
+        Level level = orsted.level();
+        BlockPos feet = orsted.blockPosition();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                BlockPos side = feet.offset(dx, 0, dz);
+                if (!level.hasChunkAt(side)) continue;
+                if (!level.getBlockState(side).getCollisionShape(level, side).isEmpty()) continue;
+                int drop = 0;
+                for (int dy = 1; dy <= 3; dy++) {
+                    BlockPos below = side.below(dy);
+                    BlockState state = level.getBlockState(below);
+                    if (!state.getCollisionShape(level, below).isEmpty() || !state.getFluidState().isEmpty()) break;
+                    drop++;
+                }
+                if (drop >= 3) return true;
+            }
+        }
+        return false;
     }
 
     private void handleUnownedIdle() {

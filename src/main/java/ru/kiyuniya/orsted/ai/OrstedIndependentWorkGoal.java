@@ -49,9 +49,11 @@ public final class OrstedIndependentWorkGoal extends Goal {
     private boolean exploring;
     private int explorationTicks;
     private boolean busy;
+    private final OrstedHomesteadSystem homestead;
 
     public OrstedIndependentWorkGoal(OrstedEntity orsted) {
         this.orsted = orsted;
+        this.homestead = new OrstedHomesteadSystem(orsted);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
     }
 
@@ -98,6 +100,12 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
         // Используем настоящие рецепты мира на собственном хранилище.
         if (localTicks % 100 == 0 && OrstedCraftingSystem.craftOne(orsted, level)) {
+            busy = true;
+            return;
+        }
+
+        // Начатое хозяйственное дело (грядки, печь) доводится до конца.
+        if (homestead.isActive() && homestead.tick(level)) {
             busy = true;
             return;
         }
@@ -149,6 +157,12 @@ public final class OrstedIndependentWorkGoal extends Goal {
             float speed = Math.max(0.5F, tool.getDestroySpeed(state));
             requiredMineTicks = Math.max(12, Math.min(160, (int) Math.ceil(hardness * 30.0F / speed)));
             moveTo(targetBlock, 0.9D);
+            return;
+        }
+
+        // Хозяйство: урожай, посадка, готовка.
+        if (homestead.tick(level)) {
+            busy = true;
             return;
         }
 
@@ -529,10 +543,11 @@ public final class OrstedIndependentWorkGoal extends Goal {
         exploring = false;
         explorationTicks = 0;
         busy = false;
+        homestead.cancel();
     }
 
     public boolean isBusy() {
-        return busy || targetItem != null || targetBlock != null || targetContainer != null
+        return busy || homestead.isActive() || targetItem != null || targetBlock != null || targetContainer != null
                 || (exploring && !orsted.getNavigation().isDone());
     }
 

@@ -130,6 +130,12 @@ public final class OrstedMenu extends AbstractContainerMenu {
             if (!moved && OrstedEntity.isUtilityTool(source)) {
                 moved = moveItemStackTo(source, 4, 6, false);
             }
+            if (!moved && (OrstedEntity.isMeleeWeapon(source) || OrstedEntity.isRangedWeapon(source))) {
+                moved = moveItemStackTo(source, 4, 5, false);
+            }
+            if (!moved && OrstedEntity.isShield(source)) {
+                moved = moveItemStackTo(source, 5, 6, false);
+            }
             if (!moved) moved = moveItemStackTo(source, EQUIPMENT_SLOTS, NPC_SLOTS, false);
         }
         if (!moved) return ItemStack.EMPTY;

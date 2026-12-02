@@ -3,6 +3,11 @@ package ru.kiyuniya.orsted.client.model;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import ru.kiyuniya.orsted.entity.OrstedEntity;
 import ru.kiyuniya.orsted.entity.OrstedReaction;
 
@@ -18,6 +23,7 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
     @Override
     public void setupAnim(OrstedEntity entity, float limbSwing, float limbSwingAmount,
                           float ageInTicks, float netHeadYaw, float headPitch) {
+        applyArmPoses(entity);
         // Ходьба, бег, crouch, плавание, езда и полёт — штатная логика PlayerModel.
         super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
 
@@ -65,11 +71,33 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
                 }
                 case HAPPY -> head.xRot -= Mth.abs(gesture) * 0.025F * weight;
                 case CONFUSED -> head.zRot += 0.085F * weight;
+                case SHIVER -> {
+                    float tremble = Mth.sin(ageInTicks * 2.4F) * 0.045F * weight;
+                    body.zRot += tremble;
+                    head.zRot -= tremble * 0.6F;
+                    if (rightArmPose == ArmPose.EMPTY) rightArm.xRot += tremble * 2.0F - 0.25F * weight;
+                    if (leftArmPose == ArmPose.EMPTY) leftArm.xRot -= tremble * 2.0F + 0.25F * weight;
+                }
+                case STRETCH -> {
+                    head.xRot -= 0.15F * weight;
+                    if (rightArmPose == ArmPose.EMPTY) {
+                        rightArm.xRot = Mth.lerp(weight * 0.85F, rightArm.xRot, -3.0F);
+                    }
+                    if (leftArmPose == ArmPose.EMPTY) {
+                        leftArm.xRot = Mth.lerp(weight * 0.85F, leftArm.xRot, -3.0F);
+                    }
+                }
+                case AMAZED -> {
+                    head.xRot -= 0.28F * weight;
+                    if (rightArmPose == ArmPose.EMPTY) rightArm.zRot += 0.25F * weight;
+                    if (leftArmPose == ArmPose.EMPTY) leftArm.zRot -= 0.25F * weight;
+                }
                 default -> {
                 }
             }
         }
 
+        // (внешний слой копируется ниже)
         // В PlayerModel внешний слой должен повторять итоговые координаты основы,
         // включая жесты, поворот, crouch и наклон корпуса.
         hat.copyFrom(head);
@@ -78,5 +106,44 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
         rightSleeve.copyFrom(rightArm);
         leftPants.copyFrom(leftLeg);
         rightPants.copyFrom(rightLeg);
+    }
+
+    /** Позы рук как у игрока: натяжка лука, заряд арбалета, поднятый щит. */
+    private void applyArmPoses(OrstedEntity entity) {
+        ArmPose mainPose = poseFor(entity, InteractionHand.MAIN_HAND);
+        ArmPose offPose = poseFor(entity, InteractionHand.OFF_HAND);
+        if (mainPose.isTwoHanded()) {
+            offPose = entity.getOffhandItem().isEmpty() ? ArmPose.EMPTY : ArmPose.ITEM;
+        }
+        if (entity.getMainArm() == HumanoidArm.RIGHT) {
+            rightArmPose = mainPose;
+            leftArmPose = offPose;
+        } else {
+            rightArmPose = offPose;
+            leftArmPose = mainPose;
+        }
+    }
+
+    private static ArmPose poseFor(OrstedEntity entity, InteractionHand hand) {
+        ItemStack stack = entity.getItemInHand(hand);
+        if (stack.isEmpty()) return ArmPose.EMPTY;
+        if (entity.isUsingItem() && entity.getUsedItemHand() == hand) {
+            switch (stack.getUseAnimation()) {
+                case BLOCK:
+                    return ArmPose.BLOCK;
+                case BOW:
+                    return ArmPose.BOW_AND_ARROW;
+                case CROSSBOW:
+                    return ArmPose.CROSSBOW_CHARGE;
+                case SPEAR:
+                    return ArmPose.THROW_SPEAR;
+                default:
+                    return ArmPose.ITEM;
+            }
+        }
+        if (hand == InteractionHand.MAIN_HAND && stack.is(Items.CROSSBOW) && CrossbowItem.isCharged(stack)) {
+            return ArmPose.CROSSBOW_HOLD;
+        }
+        return ArmPose.ITEM;
     }
 }

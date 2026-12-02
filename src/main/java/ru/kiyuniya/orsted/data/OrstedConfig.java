@@ -11,6 +11,11 @@ public final class OrstedConfig {
     public static final ForgeConfigSpec.BooleanValue ENABLE_RESPAWN;
     public static final ForgeConfigSpec.BooleanValue ALLOW_CHEST_FOOD_SEARCH;
     public static final ForgeConfigSpec.BooleanValue ALLOW_AUTONOMOUS_CONTAINER_ACCESS;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_COMBAT;
+    public static final ForgeConfigSpec.BooleanValue ALLOW_HUNTING_ANIMALS;
+    public static final ForgeConfigSpec.BooleanValue SELF_DIRECTED_WITHOUT_OWNER;
+    public static final ForgeConfigSpec.IntValue FREE_WILL_AFTER_SECONDS;
+    public static final ForgeConfigSpec.IntValue FREE_WILL_RADIUS;
     public static final ForgeConfigSpec.IntValue FOOD_DRAIN_INTERVAL;
     public static final ForgeConfigSpec.IntValue REGENERATION_INTERVAL;
     public static final ForgeConfigSpec.IntValue REGENERATION_FOOD_THRESHOLD;
@@ -43,6 +48,19 @@ public final class OrstedConfig {
                 .defineInRange("bedScanInterval", 1200, 200, 12000);
         RESPAWN_PROTECTION_TICKS = BUILDER.comment("Длительность защиты после возвращения, в тиках.")
                 .defineInRange("respawnProtectionTicks", 60, 0, 600);
+        BUILDER.pop();
+
+        BUILDER.push("autonomy");
+        ENABLE_COMBAT = BUILDER.comment("Орстед сражается с враждебными мобами (только с ними: игроков, питомцев, жителей и големов он не трогает).")
+                .define("enableCombat", true);
+        ALLOW_HUNTING_ANIMALS = BUILDER.comment("Голодный Орстед без еды может охотиться на коров, свиней, овец, кур и кроликов (мимо огороженных построек игроков).")
+                .define("allowHuntingAnimals", true);
+        SELF_DIRECTED_WITHOUT_OWNER = BUILDER.comment("Если владелец не в сети, в другом измерении или мёртв, Орстед живёт своей жизнью: работает, ест, ночью идёт спать.")
+                .define("selfDirectedWithoutOwner", true);
+        FREE_WILL_AFTER_SECONDS = BUILDER.comment("Через сколько секунд бездействия владельца Орстед может уйти по своим делам.")
+                .defineInRange("freeWillAfterSeconds", 45, 10, 600);
+        FREE_WILL_RADIUS = BUILDER.comment("Максимальное удаление от владельца для самостоятельных дел, в блоках.")
+                .defineInRange("freeWillRadius", 40, 10, 128);
         BUILDER.pop();
         SPEC = BUILDER.build();
     }

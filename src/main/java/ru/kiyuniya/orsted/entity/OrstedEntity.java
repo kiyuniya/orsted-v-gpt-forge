@@ -38,6 +38,8 @@ import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.item.ArrowItem;
+import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.HoeItem;
@@ -54,7 +56,10 @@ import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.network.NetworkHooks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
+import ru.kiyuniya.orsted.ai.OrstedAmbientBrain;
+import ru.kiyuniya.orsted.ai.OrstedCombatSystem;
 import ru.kiyuniya.orsted.ai.PlayerLikeBrainGoal;
+import net.minecraftforge.common.ToolActions;
 import java.util.UUID;
 import ru.kiyuniya.orsted.ai.OrstedAwareness;
 import ru.kiyuniya.orsted.ai.OrstedEnvironmentBrain;
@@ -107,6 +112,8 @@ public class OrstedEntity extends TamableAnimal {
     private final OrstedAidSystem aidSystem = new OrstedAidSystem(this);
     private final OrstedAttentionSystem attentionSystem = new OrstedAttentionSystem(this);
     private final OrstedSocialBrain socialBrain = new OrstedSocialBrain(this);
+    private final OrstedCombatSystem combat = new OrstedCombatSystem(this);
+    private final OrstedAmbientBrain ambientBrain = new OrstedAmbientBrain(this);
 
     public OrstedEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
@@ -125,6 +132,8 @@ public class OrstedEntity extends TamableAnimal {
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 50.0D)
+                // Кулаки игрока: урон оружия добавляется модификаторами предмета в основной руке.
+                .add(Attributes.ATTACK_DAMAGE, 1.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.115D)
                 .add(Attributes.FOLLOW_RANGE, 32.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.0D);
@@ -162,6 +171,14 @@ public class OrstedEntity extends TamableAnimal {
         if (!hasBedSpawn || !bedSpawnDimension.equals(level().dimension().location().toString())) return null;
         if (!level().hasChunkAt(bedSpawnPos) || !level().getBlockState(bedSpawnPos).is(BlockTags.BEDS)) return null;
         return bedSpawnPos;
+    }
+
+    public OrstedAmbientBrain getAmbient() {
+        return ambientBrain;
+    }
+
+    public OrstedCombatSystem getCombat() {
+        return combat;
     }
 
     public OrstedSocialBrain getSocialBrain() {
@@ -292,8 +309,12 @@ public class OrstedEntity extends TamableAnimal {
             return true;
         }
 
-        if (isUtilityTool(offered) && getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()) {
+        if ((isUtilityTool(offered) || isMeleeWeapon(offered)) && getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()) {
             setItemSlot(EquipmentSlot.MAINHAND, offered.copyWithCount(1));
+            return true;
+        }
+        if (isShield(offered) && getItemBySlot(EquipmentSlot.OFFHAND).isEmpty()) {
+            setItemSlot(EquipmentSlot.OFFHAND, offered.copyWithCount(1));
             return true;
         }
 
@@ -325,15 +346,179 @@ public class OrstedEntity extends TamableAnimal {
                 || stack.getItem() instanceof FishingRodItem);
     }
 
-    /** Предметы для рук не должны быть предметами атакующего назначения. */
+    /** В руки Орстеда можно класть любые предметы, кроме оружия дальнего боя, для которого нет логики. */
     public static boolean isAllowedHandItem(ItemStack stack) {
         if (stack.isEmpty()) return false;
-        return !(stack.getItem() instanceof SwordItem
-                || stack.getItem() instanceof BowItem
-                || stack.getItem() instanceof CrossbowItem
-                || stack.getItem() instanceof TridentItem
-                || stack.getItem() instanceof AxeItem
-                || stack.getItem() instanceof ShieldItem);
+        return !(stack.getItem() instanceof TridentItem);
+    }
+
+    /** Лук или арбалет. */
+    public static boolean isRangedWeapon(ItemStack stack) {
+        return !stack.isEmpty() && (stack.getItem() instanceof BowItem || stack.getItem() instanceof CrossbowItem);
+    }
+
+    /** Индекс слота со стрелами в инвентаре или -1. */
+    public int findAmmoSlot() {
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if (!stack.isEmpty() && stack.getItem() instanceof ArrowItem) return slot;
+        }
+        return -1;
+    }
+
+    public boolean hasAmmo() {
+        return findAmmoSlot() >= 0;
+    }
+
+    /** Есть ли лук/арбалет (в руке или инвентаре) и стрелы к нему. */
+    public boolean canShootRanged() {
+        if (!hasAmmo()) return false;
+        if (isRangedWeapon(getItemBySlot(EquipmentSlot.MAINHAND))) return true;
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            if (isRangedWeapon(inventory.getStackInSlot(slot))) return true;
+        }
+        return false;
+    }
+
+    /** Берёт в руку лук (или арбалет) из инвентаря. */
+    public void equipRangedWeapon() {
+        ItemStack current = getItemBySlot(EquipmentSlot.MAINHAND);
+        if (isRangedWeapon(current)) return;
+        int bestSlot = -1;
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            ItemStack candidate = inventory.getStackInSlot(slot);
+            if (!isRangedWeapon(candidate)) continue;
+            if (bestSlot < 0 || candidate.getItem() instanceof BowItem) bestSlot = slot;
+        }
+        if (bestSlot < 0) return;
+        ItemStack picked = inventory.extractItem(bestSlot, 1, false);
+        if (picked.isEmpty()) return;
+        if (!current.isEmpty() && !storeItem(current.copy())) {
+            inventory.insertItem(bestSlot, picked, false);
+            return;
+        }
+        setItemSlot(EquipmentSlot.MAINHAND, picked);
+    }
+
+    /** Заряжаемое оружие (арбалет) берёт стрелы из инвентаря Орстеда, как игрок. */
+    @Override
+    public ItemStack getProjectile(ItemStack weapon) {
+        if (weapon.getItem() instanceof ProjectileWeaponItem) {
+            int slot = findAmmoSlot();
+            if (slot >= 0) return inventory.getStackInSlot(slot);
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private int bunnyHopCooldown;
+    /** Собственные грядки Орстеда (позиции культур) и его печь. */
+    private final java.util.List<BlockPos> plots = new java.util.ArrayList<>();
+    private BlockPos furnacePos;
+
+    public java.util.List<BlockPos> getPlots() {
+        return plots;
+    }
+
+    public BlockPos getFurnacePos() {
+        return furnacePos;
+    }
+
+    public void setFurnacePos(BlockPos pos) {
+        this.furnacePos = pos;
+    }
+
+    /**
+     * «Бег прыжками» — привычка игроков: во время спринта на открытой местности иногда подпрыгивают.
+     * Не срабатывает при приседании, в воде, на транспорте и под низким потолком.
+     */
+    public void tryBunnyHop() {
+        if (bunnyHopCooldown > 0) {
+            bunnyHopCooldown--;
+            return;
+        }
+        if (!onGround() || isInWaterOrBubble() || playerLikeCrouching || isPassenger() || !playerLikeRunning) return;
+        BlockPos head = blockPosition().above(2);
+        if (!level().getBlockState(head).getCollisionShape(level(), head).isEmpty()) return;
+        getJumpControl().jump();
+        bunnyHopCooldown = 9 + random.nextInt(8);
+    }
+
+    /** Оружие ближнего боя: меч или топор. */
+    public static boolean isMeleeWeapon(ItemStack stack) {
+        return !stack.isEmpty() && (stack.getItem() instanceof SwordItem || stack.getItem() instanceof AxeItem);
+    }
+
+    public static boolean isShield(ItemStack stack) {
+        return !stack.isEmpty() && (stack.getItem() instanceof ShieldItem
+                || stack.canPerformAction(ToolActions.SHIELD_BLOCK));
+    }
+
+    /** Условная «скорость урона» предмета в основной руке (урон × скорость атаки). */
+    private double meleeScore(ItemStack stack) {
+        double damage = 1.0D;
+        double speed = 4.0D;
+        if (!stack.isEmpty()) {
+            for (AttributeModifier modifier : stack.getAttributeModifiers(EquipmentSlot.MAINHAND)
+                    .get(Attributes.ATTACK_DAMAGE)) {
+                damage += modifier.getAmount();
+            }
+            for (AttributeModifier modifier : stack.getAttributeModifiers(EquipmentSlot.MAINHAND)
+                    .get(Attributes.ATTACK_SPEED)) {
+                speed += modifier.getAmount();
+            }
+        }
+        return damage * Math.max(0.5D, speed);
+    }
+
+    /** Берёт в руку лучший меч/топор из инвентаря, если он сильнее того, что уже в руке. */
+    public void equipBestMeleeWeapon() {
+        ItemStack current = getItemBySlot(EquipmentSlot.MAINHAND);
+        double bestScore = meleeScore(current);
+        int bestSlot = -1;
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            ItemStack candidate = inventory.getStackInSlot(slot);
+            if (!isMeleeWeapon(candidate)) continue;
+            double score = meleeScore(candidate);
+            if (score > bestScore) {
+                bestScore = score;
+                bestSlot = slot;
+            }
+        }
+        if (bestSlot < 0) return;
+        ItemStack picked = inventory.extractItem(bestSlot, 1, false);
+        if (picked.isEmpty()) return;
+        if (!current.isEmpty() && !storeItem(current.copy())) {
+            inventory.insertItem(bestSlot, picked, false);
+            return;
+        }
+        setItemSlot(EquipmentSlot.MAINHAND, picked);
+    }
+
+    /** Берёт щит во вторую руку, если он есть в инвентаре, а рука свободна или занята не щитом. */
+    public void equipShieldIfAvailable() {
+        ItemStack current = getItemBySlot(EquipmentSlot.OFFHAND);
+        if (isShield(current)) return;
+        for (int slot = 0; slot < inventory.getSlots(); slot++) {
+            if (!isShield(inventory.getStackInSlot(slot))) continue;
+            ItemStack picked = inventory.extractItem(slot, 1, false);
+            if (picked.isEmpty()) return;
+            if (!current.isEmpty() && !storeItem(current.copy())) {
+                inventory.insertItem(slot, picked, false);
+                return;
+            }
+            setItemSlot(EquipmentSlot.OFFHAND, picked);
+            return;
+        }
+    }
+
+    /** Расход сытости на нагрузку (бой, тяжёлые действия). */
+    public void applyExertion(float amount) {
+        if (!OrstedConfig.ENABLE_HUNGER.get()) return;
+        if (saturationLevel > 0.0F) {
+            saturationLevel = Math.max(0.0F, saturationLevel - amount);
+        } else if (foodLevel > 0 && random.nextInt(8) == 0) {
+            foodLevel--;
+        }
     }
 
     private void sanitizeWorkHands() {
@@ -397,16 +582,24 @@ public class OrstedEntity extends TamableAnimal {
         if (foodLevel >= MAX_FOOD) {
             return false;
         }
+        // Как игрок, сначала ест самую сытную еду (приготовленную), а не сырую.
+        int bestSlot = -1;
+        int bestNutrition = -1;
         for (int slot = 0; slot < inventory.getSlots(); slot++) {
             ItemStack stack = inventory.getStackInSlot(slot);
-            if (stack.isEdible() && eatFood(stack)) {
-                if (stack.isEmpty()) {
-                    inventory.setStackInSlot(slot, ItemStack.EMPTY);
-                }
-                return true;
+            if (!stack.isEdible()) continue;
+            FoodProperties food = stack.getFoodProperties(this);
+            int nutrition = food == null ? 0 : food.getNutrition();
+            if (nutrition > bestNutrition) {
+                bestNutrition = nutrition;
+                bestSlot = slot;
             }
         }
-        return false;
+        if (bestSlot < 0) return false;
+        ItemStack stack = inventory.getStackInSlot(bestSlot);
+        if (!eatFood(stack)) return false;
+        if (stack.isEmpty()) inventory.setStackInSlot(bestSlot, ItemStack.EMPTY);
+        return true;
     }
 
     public boolean canStoreItem(ItemStack candidate) {
@@ -478,6 +671,7 @@ public class OrstedEntity extends TamableAnimal {
         awareness.tick();
         environmentBrain.tick();
         socialBrain.tick();
+        ambientBrain.tick();
         aidSystem.tick();
         attentionSystem.tick();
         tickReaction();
@@ -664,8 +858,16 @@ public class OrstedEntity extends TamableAnimal {
                     setItemSlot(equipmentSlot, stored.copyWithCount(1));
                     return;
                 }
-            } else if (isUtilityTool(stored) && getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()) {
+            } else if ((isUtilityTool(stored) || isMeleeWeapon(stored))
+                    && getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()) {
                 setItemSlot(EquipmentSlot.MAINHAND, stored.copyWithCount(1));
+                stored.shrink(1);
+                if (stored.isEmpty()) {
+                    inventory.setStackInSlot(slotIndex, ItemStack.EMPTY);
+                }
+                return;
+            } else if (isShield(stored) && getItemBySlot(EquipmentSlot.OFFHAND).isEmpty()) {
+                setItemSlot(EquipmentSlot.OFFHAND, stored.copyWithCount(1));
                 stored.shrink(1);
                 if (stored.isEmpty()) {
                     inventory.setStackInSlot(slotIndex, ItemStack.EMPTY);
@@ -710,6 +912,12 @@ public class OrstedEntity extends TamableAnimal {
     }
 
     private void searchForBed() {
+        // Как у игрока: уже выбранная кровать остаётся точкой возрождения, пока она существует.
+        // Если её чанк сейчас не загружен, точку тоже не трогаем.
+        if (hasBedSpawn && bedSpawnDimension.equals(level().dimension().location().toString())
+                && (!level().hasChunkAt(bedSpawnPos) || level().getBlockState(bedSpawnPos).is(BlockTags.BEDS))) {
+            return;
+        }
         BlockPos origin = blockPosition();
         MutableBlockPos cursor = new MutableBlockPos();
         BlockPos nearest = null;
@@ -1077,6 +1285,8 @@ public class OrstedEntity extends TamableAnimal {
         tag.putInt("OrstedRespawnProtectionTicks", respawnProtectionTicks);
         tag.putByte("OrstedMode", (byte) getMode().getId());
         tag.put("OrstedSocial", socialBrain.save());
+        tag.putLongArray("OrstedPlots", plots.stream().mapToLong(BlockPos::asLong).toArray());
+        if (furnacePos != null) tag.putLong("OrstedFurnace", furnacePos.asLong());
         if (hasBedSpawn) {
             tag.putLong("OrstedBedPos", bedSpawnPos.asLong());
             tag.putString("OrstedBedDimension", bedSpawnDimension);
@@ -1099,6 +1309,9 @@ public class OrstedEntity extends TamableAnimal {
                 : (tag.getBoolean("OrstedManualStay") ? OrstedMode.PASSIVE : OrstedMode.ACTIVE);
         setMode(savedMode);
         if (tag.contains("OrstedSocial")) socialBrain.load(tag.getCompound("OrstedSocial"));
+        plots.clear();
+        for (long packed : tag.getLongArray("OrstedPlots")) plots.add(BlockPos.of(packed));
+        furnacePos = tag.contains("OrstedFurnace") ? BlockPos.of(tag.getLong("OrstedFurnace")) : null;
         setInvulnerable(respawnProtectionTicks > 0);
         if (hasBedSpawn) {
             bedSpawnPos = BlockPos.of(tag.getLong("OrstedBedPos"));
