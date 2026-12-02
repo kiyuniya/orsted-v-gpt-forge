@@ -96,6 +96,7 @@ public final class OrstedFishingSystem {
             shoreTarget = spot.shore();
             active = true;
             equipRodForFishing();
+            rod = findFishingRod();
             waitTicks = -1;
         }
 
@@ -153,10 +154,7 @@ public final class OrstedFishingSystem {
         }
 
         rod.hurt(1, orsted.getRandom(), null);
-        if (rod.isEmpty()) {
-            // Удочка сломалась: больше не пытаемся рыбачить, пока не найдём новую.
-            cancel();
-        }
+        // Если удочка сломалась, основная логика восстановит прежний предмет после звука/анимации.
         level.playSound(null, waterTarget, SoundEvents.FISHING_BOBBER_SPLASH,
                 SoundSource.NEUTRAL, 0.55F, 0.9F + orsted.getRandom().nextFloat() * 0.2F);
         orsted.swing(getFishingHand());
