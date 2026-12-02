@@ -285,7 +285,7 @@ public final class OrstedHomeSystem {
                     if (Math.abs(x) != WALL_RADIUS && Math.abs(z) != WALL_RADIUS) continue;
                     if (x == 0 && z == WALL_RADIUS) continue;
                     BlockPos pos = home.offset(x, y, z);
-                    if (level.getBlockState(pos).isAir()) {
+                    if (canPlaceAt(level, pos)) {
                         return placePlank(level, pos);
                     }
                 }
