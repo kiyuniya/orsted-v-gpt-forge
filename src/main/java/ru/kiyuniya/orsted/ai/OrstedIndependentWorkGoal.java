@@ -99,7 +99,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
         }
 
         // Используем настоящие рецепты мира на собственном хранилище.
-        if (localTicks % 100 == 0 && OrstedCraftingSystem.craftOne(orsted, level)) {
+        if (localTicks % 40 == 0 && OrstedCraftingSystem.craftOne(orsted, level)) {
             busy = true;
             return;
         }
@@ -167,7 +167,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
         }
 
         // Нет срочной задачи — короткая безопасная разведка в пределах нескольких блоков.
-        idleCooldown = 35 + orsted.getRandom().nextInt(35);
+        idleCooldown = 12 + orsted.getRandom().nextInt(13);
         BlockPos explorationPoint = findSafeExplorationPoint(level);
         if (explorationPoint != null) {
             orsted.setPlayerLikeRunning(false);
@@ -255,7 +255,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
         busy = false;
         targetContainer = null;
         orsted.getNavigation().stop();
-        idleCooldown = 100;
+        idleCooldown = 25;
     }
 
     private void collectFromContainer(Container container) {
@@ -342,18 +342,12 @@ public final class OrstedIndependentWorkGoal extends Goal {
         if (!ru.kiyuniya.orsted.data.OrstedConfig.ALLOW_AUTONOMOUS_CONTAINER_ACCESS.get()) {
             return null;
         }
-        if (orsted.getFoodLevel() > 12
-                && countItem(orsted.getInventory(), Items.COBBLESTONE) >= 24
-                && countItem(orsted.getInventory(), Items.OAK_PLANKS) >= 16) {
-            return null;
-        }
-
         BlockPos origin = orsted.blockPosition();
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (int dx = -8; dx <= 8; dx++) {
-            for (int dy = -3; dy <= 3; dy++) {
-                for (int dz = -8; dz <= 8; dz++) {
+        for (int dx = -12; dx <= 12; dx++) {
+            for (int dy = -4; dy <= 4; dy++) {
+                for (int dz = -12; dz <= 12; dz++) {
                     BlockPos pos = origin.offset(dx, dy, dz);
                     if (!level.hasChunkAt(pos)) continue;
                     BlockState state = level.getBlockState(pos);
@@ -398,26 +392,34 @@ public final class OrstedIndependentWorkGoal extends Goal {
     private BlockPos findNaturalResource(ServerLevel level) {
         if (quietZone || OrstedContext.shouldStayQuiet(level, orsted.blockPosition())) return null;
 
-        boolean needWood = countItem(orsted.getInventory(), Items.OAK_PLANKS) < 24
-                && countTag(orsted.getInventory(), ItemTags.LOGS) < 8;
-        boolean needStone = countItem(orsted.getInventory(), Items.COBBLESTONE) < 32
-                && hasPickaxe();
-        if (!needWood && !needStone) return null;
+        ItemStackHandler storage = orsted.getInventory();
+        boolean needWood = countItem(storage, Items.OAK_PLANKS) < 48
+                && countTag(storage, ItemTags.LOGS) < 16;
+        boolean hasPickaxe = hasPickaxe();
+        boolean needStone = countItem(storage, Items.COBBLESTONE) < 48 && hasPickaxe;
+        boolean needCoal = countItem(storage, Items.COAL) + countItem(storage, Items.CHARCOAL) < 32
+                && hasPickaxe;
+        boolean needIron = countItem(storage, Items.RAW_IRON) < 16 && hasPickaxe;
+        boolean needCopper = countItem(storage, Items.RAW_COPPER) < 16 && hasPickaxe;
+        if (!needWood && !needStone && !needCoal && !needIron && !needCopper) return null;
 
         BlockPos origin = orsted.blockPosition();
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (int dx = -10; dx <= 10; dx++) {
-            for (int dy = -3; dy <= 5; dy++) {
-                for (int dz = -10; dz <= 10; dz++) {
+        for (int dx = -12; dx <= 12; dx++) {
+            for (int dy = -5; dy <= 7; dy++) {
+                for (int dz = -12; dz <= 12; dz++) {
                     BlockPos pos = origin.offset(dx, dy, dz);
                     if (!level.hasChunkAt(pos)) continue;
                     BlockState state = level.getBlockState(pos);
                     boolean log = needWood && state.is(BlockTags.LOGS) && hasLeavesNear(level, pos);
-                    boolean stone = needStone && (state.is(net.minecraft.world.level.block.Blocks.STONE)
-                            || state.is(net.minecraft.world.level.block.Blocks.COAL_ORE)
-                            || state.is(net.minecraft.world.level.block.Blocks.DEEPSLATE_COAL_ORE));
-                    if ((!log && !stone) || !OrstedWorldMemory.isSafeToHarvest(level, pos)) continue;
+                    boolean stone = needStone && state.is(Blocks.STONE);
+                    boolean coal = needCoal && (state.is(Blocks.COAL_ORE) || state.is(Blocks.DEEPSLATE_COAL_ORE));
+                    boolean iron = needIron && (state.is(Blocks.IRON_ORE) || state.is(Blocks.DEEPSLATE_IRON_ORE));
+                    boolean copper = needCopper && (state.is(Blocks.COPPER_ORE)
+                            || state.is(Blocks.DEEPSLATE_COPPER_ORE));
+                    if ((!log && !stone && !coal && !iron && !copper)
+                            || !OrstedWorldMemory.isSafeToHarvest(level, pos)) continue;
                     float hardness = state.getDestroySpeed(level, pos);
                     if (hardness <= 0.0F || hardness > 4.0F) continue;
                     if (level.getBlockState(pos.above()).isAir()
@@ -448,9 +450,10 @@ public final class OrstedIndependentWorkGoal extends Goal {
         if (!level.hasChunkAt(pos) || quietZone
                 || !OrstedWorldMemory.isSafeToHarvest(level, pos)) return false;
         BlockState state = level.getBlockState(pos);
-        return state.is(BlockTags.LOGS) || state.is(net.minecraft.world.level.block.Blocks.STONE)
-                || state.is(net.minecraft.world.level.block.Blocks.COAL_ORE)
-                || state.is(net.minecraft.world.level.block.Blocks.DEEPSLATE_COAL_ORE);
+        return state.is(BlockTags.LOGS) || state.is(Blocks.STONE)
+                || state.is(Blocks.COAL_ORE) || state.is(Blocks.DEEPSLATE_COAL_ORE)
+                || state.is(Blocks.IRON_ORE) || state.is(Blocks.DEEPSLATE_IRON_ORE)
+                || state.is(Blocks.COPPER_ORE) || state.is(Blocks.DEEPSLATE_COPPER_ORE);
     }
 
     private void handleMining(ServerLevel level) {
@@ -491,7 +494,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
             mineTicks = 0;
             busy = false;
             orsted.setReactionFromAwareness(OrstedReaction.INTERESTED, 18);
-            idleCooldown = 30;
+            idleCooldown = 8;
         }
     }
 
