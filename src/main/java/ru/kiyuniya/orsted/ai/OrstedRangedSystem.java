@@ -8,6 +8,7 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.phys.Vec3;
 import ru.kiyuniya.orsted.entity.OrstedEntity;
 
@@ -76,7 +77,9 @@ public final class OrstedRangedSystem {
         if (slot < 0) return;
         ItemStack ammo = orsted.getInventory().getStackInSlot(slot);
         AbstractArrow arrow = ProjectileUtil.getMobArrow(orsted, ammo, 1.0F);
-        arrow = weapon.getItem().customArrow(arrow);
+        if (weapon.getItem() instanceof ProjectileWeaponItem projectileWeapon) {
+            arrow = projectileWeapon.customArrow(arrow);
+        }
 
         double dx = target.getX() - orsted.getX();
         double dy = target.getY(0.3333333333333333D) - arrow.getY();
