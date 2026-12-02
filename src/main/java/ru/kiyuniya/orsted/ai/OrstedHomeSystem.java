@@ -44,6 +44,7 @@ public final class OrstedHomeSystem {
 
     private final OrstedEntity orsted;
     private int buildCooldown;
+    private int homeRepathCooldown;
     private int storageCooldown;
     private int storageRepathCooldown;
     private Sheep woolTarget;
@@ -82,6 +83,17 @@ public final class OrstedHomeSystem {
         }
 
         if (!level.hasChunkAt(home)) return false;
+
+        // Строитель физически приходит на выбранную площадку и работает уже рядом с ней.
+        if (orsted.distanceToSqr(Vec3.atCenterOf(home)) > 9.0D) {
+            if (homeRepathCooldown > 0) homeRepathCooldown--;
+            if (homeRepathCooldown <= 0 || orsted.getNavigation().isDone()) {
+                orsted.getNavigation().moveTo(home.getX() + 0.5D, home.getY(), home.getZ() + 0.5D, 0.95D);
+                homeRepathCooldown = 25;
+            }
+            return true;
+        }
+        orsted.getNavigation().stop();
 
         if (!isHomeComplete(level, home)) {
             if (buildCooldown > 0) {

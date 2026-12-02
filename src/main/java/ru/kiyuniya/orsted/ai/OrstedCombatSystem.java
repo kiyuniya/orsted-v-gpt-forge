@@ -22,6 +22,7 @@ import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.item.SwordItem;
@@ -179,7 +180,7 @@ public final class OrstedCombatSystem {
         if (huntingFood && target instanceof Sheep sheep && !sheep.isAlive()
                 && sheep.getColor() == DyeColor.WHITE && orsted.level() instanceof ServerLevel level) {
             // Обычная охота даёт и мясо, и шерсть: отдельные ножницы для первой кровати не обязательны.
-            Block.popResource(level, sheep.blockPosition(), new ItemStack(Items.WHITE_WOOL, 1));
+            Block.popResource(level, sheep.blockPosition(), new ItemStack(Items.WHITE_WOOL, 1 + orsted.getRandom().nextInt(3)));
         }
         if (target != null || huntingFood) {
             orsted.getNavigation().stop();

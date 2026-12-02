@@ -14,7 +14,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.level.storage.loot.LootContext;
-import net.minecraft.world.level.storage.loot.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
@@ -107,7 +108,7 @@ public final class OrstedFishingSystem {
 
         orsted.getNavigation().stop();
         if (waitTicks < 0) {
-            int lure = rod.getEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.LURE);
+            int lure = rod.getEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.FISHING_SPEED);
             waitTicks = Math.max(50, 180 + orsted.getRandom().nextInt(180) - lure * 25);
             orsted.swing(InteractionHand.MAIN_HAND);
             orsted.setReactionFromAwareness(OrstedReaction.INTERESTED, 24);
@@ -125,15 +126,15 @@ public final class OrstedFishingSystem {
     }
 
     private void catchFish(ServerLevel level, ItemStack rod) {
-        int luck = rod.getEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.LUCK_OF_THE_SEA);
+        int luck = rod.getEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.FISHING_LUCK);
         LootTable table = level.getServer().getLootData().getLootTable(BuiltInLootTables.FISHING);
-        LootContext context = new LootContext.Builder(level)
+        LootParams params = new LootParams.Builder(level)
                 .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(waterTarget))
                 .withParameter(LootContextParams.TOOL, rod.copy())
                 .withLuck(luck)
                 .create(LootContextParamSets.FISHING);
 
-        List<ItemStack> catches = table.getRandomItems(context);
+        List<ItemStack> catches = table.getRandomItems(params);
         int caught = 0;
         for (ItemStack stack : catches) {
             if (stack.isEmpty()) continue;
