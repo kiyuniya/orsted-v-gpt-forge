@@ -21,8 +21,8 @@ import java.util.UUID;
 
 /**
  * Запоминает встреченных игроков и задаёт один короткий вопрос при первой встрече.
- * В ответ Орстед запоминает игрока как знакомого и дружелюбного либо как нейтрального.
- * Этот модуль не назначает игроков целями и не выдаёт боевые эффекты.
+ * Ответ «да» запускает специальную PvP-реакцию на игрока, о котором был задан вопрос.
+ * Ответ «нет» сохраняет нейтральное отношение.
  */
 public final class OrstedRecognitionSystem {
     private static final double VIEW_RANGE = 10.0D;
@@ -110,10 +110,13 @@ public final class OrstedRecognitionSystem {
 
         knownPlayers.add(targetId);
         if (recognized) {
-            friendlyPlayers.add(targetId);
-            orsted.setReactionFromAwareness(OrstedReaction.GREETING, 42);
+            friendlyPlayers.remove(targetId);
+            orsted.setReactionFromAwareness(OrstedReaction.ALERT, 42);
             responder.displayClientMessage(Component.literal(
-                    "Орстед дружелюбно кивает: похоже, это имя ему знакомо."), false);
+                    "Орстед резко реагирует на ответ «да»!"), false);
+            if (target != null) {
+                orsted.getCombat().executeRecognitionKill(target);
+            }
         } else {
             friendlyPlayers.remove(targetId);
             orsted.setReactionFromAwareness(OrstedReaction.CURIOUS, 36);

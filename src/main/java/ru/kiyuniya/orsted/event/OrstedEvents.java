@@ -64,6 +64,23 @@ public final class OrstedEvents {
 
         if (!(victim.level() instanceof ServerLevel level)) return;
 
+        // PvP-ответ: Орстед защищает владельца или себя, а также вступает в бой,
+        // когда владелец сам атакует другого игрока.
+        if (event.getSource().getEntity() instanceof Player attacker) {
+            if (victim instanceof OrstedEntity attackedOrsted) {
+                attackedOrsted.getCombat().onPlayerCombatTrigger(attacker);
+            }
+            if (victim instanceof Player victimPlayer) {
+                AABB playerArea = victimPlayer.getBoundingBox().inflate(24.0D, 12.0D, 24.0D);
+                for (OrstedEntity companion : level.getEntitiesOfClass(OrstedEntity.class, playerArea)) {
+                    if (companion.getOwner() == victimPlayer || companion.getOwner() == attacker) {
+                        companion.getCombat().onPlayerCombatTrigger(
+                                companion.getOwner() == victimPlayer ? attacker : victimPlayer);
+                    }
+                }
+            }
+        }
+
         // Если владелец ударил враждебного моба, его Орстед получает ту же цель
         // сразу, даже если моб ещё не успел переключить агрессию на компаньона.
         if (event.getSource().getEntity() instanceof Player attacker) {

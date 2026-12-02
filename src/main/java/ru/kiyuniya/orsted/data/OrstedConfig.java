@@ -12,6 +12,7 @@ public final class OrstedConfig {
     public static final ForgeConfigSpec.BooleanValue ALLOW_CHEST_FOOD_SEARCH;
     public static final ForgeConfigSpec.BooleanValue ALLOW_AUTONOMOUS_CONTAINER_ACCESS;
     public static final ForgeConfigSpec.BooleanValue ENABLE_COMBAT;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_PLAYER_COMBAT;
     public static final ForgeConfigSpec.BooleanValue ALLOW_HUNTING_ANIMALS;
     public static final ForgeConfigSpec.BooleanValue SELF_DIRECTED_WITHOUT_OWNER;
     public static final ForgeConfigSpec.BooleanValue ENABLE_AUTONOMOUS_HOME;
@@ -53,8 +54,10 @@ public final class OrstedConfig {
         BUILDER.pop();
 
         BUILDER.push("autonomy");
-        ENABLE_COMBAT = BUILDER.comment("Орстед сражается с враждебными мобами (только с ними: игроков, питомцев, жителей и големов он не трогает).")
+        ENABLE_COMBAT = BUILDER.comment("Орстед сражается с враждебными мобами.")
                 .define("enableCombat", true);
+        ENABLE_PLAYER_COMBAT = BUILDER.comment("Разрешить Орстеду атаковать игроков в PvP при защите владельца/себя и при ответе «да» на вопрос о Хитогами.")
+                .define("enablePlayerCombat", true);
         ALLOW_HUNTING_ANIMALS = BUILDER.comment("Голодный Орстед без еды может охотиться на коров, свиней, овец, кур и кроликов (мимо огороженных построек игроков).")
                 .define("allowHuntingAnimals", true);
         SELF_DIRECTED_WITHOUT_OWNER = BUILDER.comment("Если владелец не в сети, в другом измерении или мёртв, Орстед живёт своей жизнью: работает, ест, ночью идёт спать.")

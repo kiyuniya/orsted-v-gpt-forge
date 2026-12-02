@@ -94,6 +94,31 @@ public final class OrstedCombatSystem {
      * Владелец ударил враждебного моба: Орстед немедленно принимает ту же цель.
      * Игроки, питомцы, жители и нейтральные существа никогда не становятся целью.
      */
+    /** Ответ на PvP: защищает владельца и самого Орстеда, а также поддерживает цель владельца. */
+    public void onPlayerCombatTrigger(Player player) {
+        if (orsted.level().isClientSide || !OrstedConfig.ENABLE_PLAYER_COMBAT.get()
+                || player == null || player == orsted.getOwner()
+                || !player.isAlive() || player.isSpectator() || player.isCreative()
+                || player.level() != orsted.level()
+                || orsted.distanceToSqr(player) > 24.0D * 24.0D) return;
+        assign(player, false);
+        retreating = false;
+        retargetCooldown = 0;
+        attackCooldown = 0;
+    }
+
+    /** Положительный ответ на вопрос о Хитогами запускает мгновенную игровую атаку. */
+    public void executeRecognitionKill(Player player) {
+        if (player == null || player.level() != orsted.level()
+                || player == orsted.getOwner() || !player.isAlive()
+                || player.isSpectator() || player.isCreative()
+                || !OrstedConfig.ENABLE_PLAYER_COMBAT.get()) return;
+        assign(player, false);
+        retreating = false;
+        player.hurt(orsted.damageSources().mobAttack(orsted), 100000.0F);
+        release();
+    }
+
     public void onOwnerAttacked(LivingEntity attacked) {
         if (orsted.level().isClientSide || !OrstedConfig.ENABLE_COMBAT.get()
                 || attacked == null || attacked.level() != orsted.level()
@@ -155,7 +180,7 @@ public final class OrstedCombatSystem {
             return false;
         }
 
-        if (retreating && !huntingFood) {
+        if (retreating && !huntingFood && !(target instanceof Player)) {
             retreatFrom(owner, target.position(), true);
             if (orsted.distanceToSqr(target) > 18.0D * 18.0D) release();
             return true;
@@ -334,6 +359,10 @@ public final class OrstedCombatSystem {
         if (orsted.distanceToSqr(entity) > 24.0D * 24.0D) return false;
         if (huntingFood) {
             return entity instanceof Animal animal && isHuntable(animal) && wantsFood();
+        }
+        if (entity instanceof Player player) {
+            return OrstedConfig.ENABLE_PLAYER_COMBAT.get() && player != orsted.getOwner()
+                    && !player.isCreative() && !player.isSpectator();
         }
         return isHostileTarget(entity);
     }
