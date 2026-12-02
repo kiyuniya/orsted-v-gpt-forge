@@ -47,6 +47,19 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
                 }
                 case NOD -> head.xRot += gesture * 0.09F * weight;
                 case HEAD_SHAKE -> head.yRot += gesture * 0.12F * weight;
+                case POINTING -> {
+                    // Короткий указательный жест: двигается только свободная рука,
+                    // без резкого выкручивания плеча или кисти.
+                    if (rightArmPose == ArmPose.EMPTY) {
+                        rightArm.xRot = Mth.lerp(weight * 0.62F, rightArm.xRot, -1.22F);
+                        rightArm.yRot = Mth.lerp(weight * 0.62F, rightArm.yRot, -0.04F);
+                        rightArm.zRot = Mth.lerp(weight * 0.62F, rightArm.zRot, -0.08F);
+                    } else if (leftArmPose == ArmPose.EMPTY) {
+                        leftArm.xRot = Mth.lerp(weight * 0.62F, leftArm.xRot, -1.22F);
+                        leftArm.yRot = Mth.lerp(weight * 0.62F, leftArm.yRot, 0.04F);
+                        leftArm.zRot = Mth.lerp(weight * 0.62F, leftArm.zRot, 0.08F);
+                    }
+                }
                 case STARTLED -> {
                     head.xRot -= 0.07F * weight;
                     if (rightArmPose == ArmPose.EMPTY) {
@@ -81,10 +94,10 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
                 case STRETCH -> {
                     head.xRot -= 0.15F * weight;
                     if (rightArmPose == ArmPose.EMPTY) {
-                        rightArm.xRot = Mth.lerp(weight * 0.85F, rightArm.xRot, -3.0F);
+                        rightArm.xRot = Mth.lerp(weight * 0.85F, rightArm.xRot, -2.1F);
                     }
                     if (leftArmPose == ArmPose.EMPTY) {
-                        leftArm.xRot = Mth.lerp(weight * 0.85F, leftArm.xRot, -3.0F);
+                        leftArm.xRot = Mth.lerp(weight * 0.85F, leftArm.xRot, -2.1F);
                     }
                 }
                 case AMAZED -> {
@@ -96,6 +109,12 @@ public final class OrstedPlayerModel extends PlayerModel<OrstedEntity> {
                 }
             }
         }
+
+        // Финальная страховка: даже если несколько реакций наложились, шея не выкручивается.
+        float maxYaw = Mth.DEG_TO_RAD * entity.getMaxHeadYRot();
+        head.yRot = Mth.clamp(head.yRot, -maxYaw, maxYaw);
+        head.xRot = Mth.clamp(head.xRot, -0.58F, 0.58F);
+        head.zRot = Mth.clamp(head.zRot, -0.12F, 0.12F);
 
         // (внешний слой копируется ниже)
         // В PlayerModel внешний слой должен повторять итоговые координаты основы,
