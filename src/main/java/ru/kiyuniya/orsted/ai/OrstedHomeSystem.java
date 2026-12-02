@@ -235,30 +235,24 @@ public final class OrstedHomeSystem {
 
     private BlockPos findHomeSite(ServerLevel level) {
         BlockPos origin = orsted.blockPosition();
-        BlockPos best = null;
-        double bestDistance = Double.MAX_VALUE;
-
-        for (int dx = -14; dx <= 14; dx++) {
-            for (int dy = -3; dy <= 3; dy++) {
-                for (int dz = -14; dz <= 14; dz++) {
-                    BlockPos candidate = origin.offset(dx, dy, dz);
-                    if (!isSuitableSite(level, candidate)) continue;
-                    double distance = origin.distSqr(candidate);
-                    if (distance < bestDistance) {
-                        bestDistance = distance;
-                        best = candidate.immutable();
+        // Ищем кольцами от ближайшей площадки к дальней, чтобы не сканировать
+        // тысячи блоков и не выбирать место за спиной у NPC без необходимости.
+        for (int radius = 4; radius <= 14; radius += 2) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.abs(dx) != radius && Math.abs(dz) != radius) continue;
+                    for (int dy = -1; dy <= 1; dy++) {
+                        BlockPos candidate = origin.offset(dx, dy, dz);
+                        if (isSuitableSite(level, candidate)) return candidate.immutable();
                     }
                 }
             }
         }
-        return best;
+        return null;
     }
 
     private boolean isSuitableSite(ServerLevel level, BlockPos anchor) {
         if (!level.hasChunkAt(anchor)) return false;
-        if (OrstedWorldMemory.get(level).isNearPlayerPlacedBlock(anchor, 6)
-                || OrstedWorldMemory.looksLikeBuiltArea(level, anchor, 6)) return false;
-
         // Ровная площадка 5x5: не выкапывает землю и не срубает деревья ради фундамента.
         for (int x = -WALL_RADIUS; x <= WALL_RADIUS; x++) {
             for (int z = -WALL_RADIUS; z <= WALL_RADIUS; z++) {
@@ -278,7 +272,9 @@ public final class OrstedHomeSystem {
                 }
             }
         }
-        return true;
+        // Дорогую проверку памяти мира делаем только для действительно свободной площадки.
+        return !OrstedWorldMemory.get(level).isNearPlayerPlacedBlock(anchor, 6)
+                && !OrstedWorldMemory.looksLikeBuiltArea(level, anchor, 6);
     }
 
     private boolean placeNextWallOrRoof(ServerLevel level, BlockPos home) {
@@ -300,7 +296,7 @@ public final class OrstedHomeSystem {
         for (int x = -WALL_RADIUS; x <= WALL_RADIUS; x++) {
             for (int z = -WALL_RADIUS; z <= WALL_RADIUS; z++) {
                 BlockPos pos = home.offset(x, 2, z);
-                if (level.getBlockState(pos).isAir()) return placePlank(level, pos);
+                if (canPlaceAt(level, pos)) return placePlank(level, pos);
             }
         }
         return false;
@@ -320,7 +316,7 @@ public final class OrstedHomeSystem {
         BlockPos upper = lower.above();
         if (level.getBlockState(lower).is(Blocks.OAK_DOOR)
                 && level.getBlockState(upper).is(Blocks.OAK_DOOR)) return false;
-        if (!level.getBlockState(lower).isAir() || !level.getBlockState(upper).isAir()) return false;
+        if (!canPlaceAt(level, lower) || !canPlaceAt(level, upper)) return false;
         if (countItem(Items.OAK_DOOR) <= 0) return false;
 
         ItemStackHandler inventory = orsted.getInventory();
@@ -341,7 +337,7 @@ public final class OrstedHomeSystem {
 
     private boolean placeChest(ServerLevel level, BlockPos home) {
         BlockPos pos = home.offset(-1, 0, 0);
-        if (!level.getBlockState(pos).isAir() || countItem(Items.CHEST) <= 0) return false;
+        if (!canPlaceAt(level, pos) || countItem(Items.CHEST) <= 0) return false;
         if (!consume(Items.CHEST, 1)) return false;
         BlockState chest = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH);
         level.setBlock(pos, chest, 3);
@@ -358,7 +354,7 @@ public final class OrstedHomeSystem {
             orsted.setHomeBedPosition(foot);
             return false;
         }
-        if (!level.getBlockState(foot).isAir() || !level.getBlockState(head).isAir()
+        if (!canPlaceAt(level, foot) || !canPlaceAt(level, head)
                 || countItem(Items.WHITE_BED) <= 0) return false;
         if (!consume(Items.WHITE_BED, 1)) return false;
 
@@ -374,7 +370,7 @@ public final class OrstedHomeSystem {
 
     private boolean placeCraftingTable(ServerLevel level, BlockPos home) {
         BlockPos pos = home.offset(0, 0, 1);
-        if (!level.getBlockState(pos).isAir() || countItem(Items.CRAFTING_TABLE) <= 0) return false;
+        if (!canPlaceAt(level, pos) || countItem(Items.CRAFTING_TABLE) <= 0) return false;
         if (!consume(Items.CRAFTING_TABLE, 1)) return false;
         level.setBlock(pos, Blocks.CRAFTING_TABLE.defaultBlockState(), 3);
         markOwnBlock(level, pos);
@@ -384,7 +380,7 @@ public final class OrstedHomeSystem {
 
     private boolean placeInteriorTorch(ServerLevel level, BlockPos home) {
         BlockPos pos = home.offset(0, 0, -1);
-        if (!level.getBlockState(pos).isAir() || countItem(Items.TORCH) <= 0) return false;
+        if (!canPlaceAt(level, pos) || countItem(Items.TORCH) <= 0) return false;
         if (!consume(Items.TORCH, 1)) return false;
         level.setBlock(pos, Blocks.TORCH.defaultBlockState(), 3);
         markOwnBlock(level, pos);
@@ -398,21 +394,21 @@ public final class OrstedHomeSystem {
                 for (int z = -WALL_RADIUS; z <= WALL_RADIUS; z++) {
                     if (Math.abs(x) != WALL_RADIUS && Math.abs(z) != WALL_RADIUS) continue;
                     if (x == 0 && z == WALL_RADIUS) continue;
-                    if (level.getBlockState(home.offset(x, y, z)).isAir()) return false;
+                    if (canPlaceAt(level, home.offset(x, y, z))) return false;
                 }
             }
         }
         for (int x = -WALL_RADIUS; x <= WALL_RADIUS; x++) {
             for (int z = -WALL_RADIUS; z <= WALL_RADIUS; z++) {
-                if (level.getBlockState(home.offset(x, 2, z)).isAir()) return false;
+                if (canPlaceAt(level, home.offset(x, 2, z))) return false;
             }
         }
 
         BlockPos doorLower = home.offset(0, 0, WALL_RADIUS);
-        if (level.getBlockState(doorLower).isAir() || level.getBlockState(doorLower.above()).isAir()) return false;
-        return !level.getBlockState(home.offset(-1, 0, 0)).isAir()
-                && !level.getBlockState(home.offset(1, 0, 0)).isAir()
-                && !level.getBlockState(home.offset(1, 0, 1)).isAir();
+        if (canPlaceAt(level, doorLower) || canPlaceAt(level, doorLower.above())) return false;
+        return !canPlaceAt(level, home.offset(-1, 0, 0))
+                && !canPlaceAt(level, home.offset(1, 0, 0))
+                && !canPlaceAt(level, home.offset(1, 0, 1));
     }
 
     private boolean manageOwnChest(ServerLevel level, BlockPos home) {
