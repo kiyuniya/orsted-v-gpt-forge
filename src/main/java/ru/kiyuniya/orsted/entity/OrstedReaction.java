@@ -21,7 +21,8 @@ public enum OrstedReaction {
     CONFUSED(16, 2),
     SHIVER(17, 2),
     STRETCH(18, 1),
-    AMAZED(19, 2);
+    AMAZED(19, 2),
+    POINTING(20, 2);
 
     private final int id;
     private final int priority;
