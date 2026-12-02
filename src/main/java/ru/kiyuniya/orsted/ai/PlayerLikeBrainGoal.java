@@ -169,16 +169,17 @@ public final class PlayerLikeBrainGoal extends Goal {
         boolean ownerBusy = ownerUsingInterface || owner.isUsingItem()
                 || owner.isSleeping() || owner.isFallFlying() || owner.isPassenger();
 
-        // Активные задачи уступают сопровождению при движении владельца или большой дистанции.
-        boolean ownerMoving = ownerSpeed > 0.012D;
-        // «Своя воля»: если владелец давно стоит на месте, Орстед может отойти по собственным делам
-        // в пределах заданного радиуса. Как только владелец двинется, Орстед возвращается к сопровождению.
+        // Орстеду разрешено отходить за ресурсами, сундуками и к верстаку,
+        // не возвращаясь к владельцу после каждого шага. Срочное сопровождение включается,
+        // когда владелец действительно убегает или расстояние становится большим.
+        boolean ownerTravelingFast = owner.isSprinting() || ownerSpeed > 0.15D;
         double freeWillRadius = OrstedConfig.FREE_WILL_RADIUS.get();
         boolean freeWill = orsted.getMode() != OrstedMode.PASSIVE
                 && ownerStillTicks >= OrstedConfig.FREE_WILL_AFTER_SECONDS.get() * 20
                 && !ownerBusy && distanceSqr <= freeWillRadius * freeWillRadius;
-        boolean mustFollow = (!freeWill && (distanceSqr > 36.0D || (ownerMoving && distanceSqr > 7.0D)))
-                || ownerBusy;
+        double workRadiusSqr = freeWill ? freeWillRadius * freeWillRadius : 196.0D;
+        boolean mustFollow = ownerBusy || distanceSqr > workRadiusSqr
+                || (ownerTravelingFast && distanceSqr > 36.0D);
 
         if (mustFollow) {
             cancelCurrentTask();
@@ -193,10 +194,13 @@ public final class PlayerLikeBrainGoal extends Goal {
             return;
         }
 
-        // В активном режиме работа начинается только рядом с неподвижным владельцем.
-        // Если игрок снова двинулся, планировщик сразу отдаёт ему приоритет.
+        // Активный Орстед начинает заниматься делами и рядом с идущим владельцем,
+        // если тот не убегает и остаётся в пределах рабочего радиуса.
         if (!workStarted && workStartDelay > 0) workStartDelay--;
-        if (!workStarted && workStartDelay <= 0 && (distanceSqr <= 100.0D || freeWill) && !ownerMoving) {
+        boolean closeEnoughToWork = distanceSqr <= 196.0D || freeWill;
+        boolean ownerNotEscaping = !ownerTravelingFast || distanceSqr <= 36.0D;
+        if (!workStarted && workStartDelay <= 0 && closeEnoughToWork
+                && ownerNotEscaping && !ownerBusy) {
             workPlanner.start();
             workStarted = true;
         }
@@ -214,7 +218,7 @@ public final class PlayerLikeBrainGoal extends Goal {
             // но не начинает бесконечно пересоздавать ту же задачу каждый тик.
             workPlanner.stop();
             workStarted = false;
-            workStartDelay = 35;
+            workStartDelay = 10;
         }
 
         if (distanceSqr > 5.0D) {
