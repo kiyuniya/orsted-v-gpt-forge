@@ -68,7 +68,7 @@ public final class OrstedHomesteadSystem {
     public boolean tick(ServerLevel level) {
         if (task == Task.NONE) {
             if (cooldown-- > 0) return false;
-            cooldown = 40;
+            cooldown = 16;
             plan(level);
             if (task == Task.NONE) return false;
         }
@@ -181,7 +181,7 @@ public final class OrstedHomesteadSystem {
             case TEND_FURNACE -> doTendFurnace(level);
             default -> cancel();
         }
-        cooldown = 10;
+        cooldown = 4;
     }
 
     private void doHarvest(ServerLevel level) {
