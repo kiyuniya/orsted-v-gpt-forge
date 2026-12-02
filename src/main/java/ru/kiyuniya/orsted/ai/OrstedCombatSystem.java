@@ -173,7 +173,7 @@ public final class OrstedCombatSystem {
     }
 
     private void stopBlocking() {
-        if (orsted.isUsingItem() && orsted.getUsedItemHand() == InteractionHand.OFFHAND) {
+        if (orsted.isUsingItem() && orsted.getUsedItemHand() == InteractionHand.OFF_HAND) {
             orsted.stopUsingItem();
         }
     }
@@ -200,7 +200,7 @@ public final class OrstedCombatSystem {
             boolean hasShield = !offhand.isEmpty() && offhand.canPerformAction(ToolActions.SHIELD_BLOCK);
             boolean enemyClose = distanceSqr < 20.0D;
             if (hasShield && enemyClose && attackCooldown > 3 && !orsted.isUsingItem()) {
-                orsted.startUsingItem(InteractionHand.OFFHAND);
+                orsted.startUsingItem(InteractionHand.OFF_HAND);
             } else if (orsted.isUsingItem() && (!enemyClose || attackCooldown <= 3)) {
                 stopBlocking();
             }
