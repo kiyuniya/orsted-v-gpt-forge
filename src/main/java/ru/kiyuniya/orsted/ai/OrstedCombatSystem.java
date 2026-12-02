@@ -88,6 +88,19 @@ public final class OrstedCombatSystem {
     }
 
     /**
+     * Владелец ударил враждебного моба: Орстед немедленно принимает ту же цель.
+     * Игроки, питомцы, жители и нейтральные существа никогда не становятся целью.
+     */
+    public void onOwnerAttacked(LivingEntity attacked) {
+        if (orsted.level().isClientSide || !OrstedConfig.ENABLE_COMBAT.get()
+                || attacked == null || attacked.level() != orsted.level()
+                || !isHostileTarget(attacked)) return;
+        if (orsted.distanceToSqr(attacked) > 24.0D * 24.0D) return;
+        assign(attacked, false);
+        retargetCooldown = 0;
+    }
+
+    /**
      * Один тик боевой логики.
      *
      * @param owner владелец, если он рядом (может быть null)
@@ -328,6 +341,14 @@ public final class OrstedCombatSystem {
     }
 
     private LivingEntity findHostile(ServerLevel level, Player owner) {
+        // Сначала проверяем последнюю цель владельца — это резерв на случай,
+        // если событие удара прошло до загрузки/обновления companion-сущности.
+        LivingEntity ownerTarget = owner == null ? null : owner.getLastHurtMob();
+        if (ownerTarget != null && isHostileTarget(ownerTarget)
+                && orsted.distanceToSqr(ownerTarget) <= 24.0D * 24.0D
+                && orsted.hasLineOfSight(ownerTarget)) {
+            return ownerTarget;
+        }
         LivingEntity lastHurtBy = orsted.getLastHurtByMob();
         if (lastHurtBy != null && isHostileTarget(lastHurtBy)
                 && orsted.distanceToSqr(lastHurtBy) <= 20.0D * 20.0D) {
