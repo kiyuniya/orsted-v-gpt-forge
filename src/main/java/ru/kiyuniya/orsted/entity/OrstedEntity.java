@@ -57,6 +57,7 @@ import net.minecraftforge.network.NetworkHooks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import ru.kiyuniya.orsted.ai.OrstedAmbientBrain;
+import ru.kiyuniya.orsted.ai.OrstedRecognitionSystem;
 import ru.kiyuniya.orsted.ai.OrstedCombatSystem;
 import ru.kiyuniya.orsted.ai.PlayerLikeBrainGoal;
 import net.minecraftforge.common.ToolActions;
@@ -80,6 +81,8 @@ public class OrstedEntity extends TamableAnimal {
             SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Byte> DATA_MODE =
             SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Boolean> DATA_PLAYER_CROUCHING =
+            SynchedEntityData.defineId(OrstedEntity.class, EntityDataSerializers.BOOLEAN);
     private static final UUID PLAYER_SPRINT_BOOST_ID = UUID.fromString("b2d45a4c-82a1-4eab-8d63-4f9b3d6a5c21");
     private static final int INVENTORY_SIZE = 36;
     private static final int MAX_FOOD = 20;
@@ -114,6 +117,7 @@ public class OrstedEntity extends TamableAnimal {
     private final OrstedSocialBrain socialBrain = new OrstedSocialBrain(this);
     private final OrstedCombatSystem combat = new OrstedCombatSystem(this);
     private final OrstedAmbientBrain ambientBrain = new OrstedAmbientBrain(this);
+    private final OrstedRecognitionSystem recognition = new OrstedRecognitionSystem(this);
 
     public OrstedEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
@@ -156,6 +160,7 @@ public class OrstedEntity extends TamableAnimal {
         entityData.define(DATA_REACTION, (byte) OrstedReaction.IDLE.getId());
         entityData.define(DATA_REACTION_TICKS, 0);
         entityData.define(DATA_MODE, (byte) OrstedMode.ACTIVE.getId());
+        entityData.define(DATA_PLAYER_CROUCHING, false);
     }
 
     public OrstedAwareness getAwareness() {
@@ -175,6 +180,10 @@ public class OrstedEntity extends TamableAnimal {
 
     public OrstedAmbientBrain getAmbient() {
         return ambientBrain;
+    }
+
+    public OrstedRecognitionSystem getRecognition() {
+        return recognition;
     }
 
     public OrstedCombatSystem getCombat() {
@@ -207,6 +216,24 @@ public class OrstedEntity extends TamableAnimal {
         } else if (getCurrentReaction() != OrstedReaction.IDLE) {
             entityData.set(DATA_REACTION, (byte) OrstedReaction.IDLE.getId());
         }
+    }
+
+    /** Голова свободно поворачивается лишь примерно на 48°; дальше разворачивается корпус. */
+    @Override
+    public int getMaxHeadYRot() {
+        return 48;
+    }
+
+    /** Убираем чрезмерный наклон вверх/вниз, чтобы шея не выглядела сломанной. */
+    @Override
+    public int getMaxHeadXRot() {
+        return 30;
+    }
+
+    /** Плавная скорость движения головы при переводе взгляда. */
+    @Override
+    public int getHeadRotSpeed() {
+        return 8;
     }
 
     @Override
@@ -672,6 +699,7 @@ public class OrstedEntity extends TamableAnimal {
         environmentBrain.tick();
         socialBrain.tick();
         ambientBrain.tick();
+        recognition.tick();
         aidSystem.tick();
         attentionSystem.tick();
         tickReaction();
@@ -703,7 +731,7 @@ public class OrstedEntity extends TamableAnimal {
             return;
         }
 
-        boolean crouching = playerLikeCrouching || isOrderedToSit();
+        boolean crouching = entityData.get(DATA_PLAYER_CROUCHING) || isOrderedToSit();
         setShiftKeyDown(crouching);
         setPose(crouching ? Pose.CROUCHING : Pose.STANDING);
     }
@@ -711,7 +739,8 @@ public class OrstedEntity extends TamableAnimal {
     /** Устанавливается контроллером игрокоподобного поведения на сервере. */
     public void setPlayerLikeCrouching(boolean crouching) {
         this.playerLikeCrouching = crouching;
-        // Shift — только поза игрока. Не вызываем setOrderedToSit(): это команда питомцу лечь/сидеть.
+        if (!level().isClientSide) entityData.set(DATA_PLAYER_CROUCHING, crouching);
+        // Shift — только синхронизируемая поза игрока. Это не команда питомцу сидеть.
         if (isOrderedToSit()) setOrderedToSit(false);
         updateCrouchPose();
     }
@@ -763,7 +792,7 @@ public class OrstedEntity extends TamableAnimal {
     }
 
     public boolean isPlayerLikeCrouching() {
-        return playerLikeCrouching;
+        return entityData.get(DATA_PLAYER_CROUCHING);
     }
 
     public void setPlayerLikeRunning(boolean running) {
@@ -1285,6 +1314,7 @@ public class OrstedEntity extends TamableAnimal {
         tag.putInt("OrstedRespawnProtectionTicks", respawnProtectionTicks);
         tag.putByte("OrstedMode", (byte) getMode().getId());
         tag.put("OrstedSocial", socialBrain.save());
+        tag.put("OrstedRecognition", recognition.save());
         tag.putLongArray("OrstedPlots", plots.stream().mapToLong(BlockPos::asLong).toArray());
         if (furnacePos != null) tag.putLong("OrstedFurnace", furnacePos.asLong());
         if (hasBedSpawn) {
@@ -1309,6 +1339,7 @@ public class OrstedEntity extends TamableAnimal {
                 : (tag.getBoolean("OrstedManualStay") ? OrstedMode.PASSIVE : OrstedMode.ACTIVE);
         setMode(savedMode);
         if (tag.contains("OrstedSocial")) socialBrain.load(tag.getCompound("OrstedSocial"));
+        if (tag.contains("OrstedRecognition")) recognition.load(tag.getCompound("OrstedRecognition"));
         plots.clear();
         for (long packed : tag.getLongArray("OrstedPlots")) plots.add(BlockPos.of(packed));
         furnacePos = tag.contains("OrstedFurnace") ? BlockPos.of(tag.getLong("OrstedFurnace")) : null;
