@@ -15,6 +15,7 @@ public final class OrstedConfig {
     public static final ForgeConfigSpec.BooleanValue ALLOW_HUNTING_ANIMALS;
     public static final ForgeConfigSpec.BooleanValue SELF_DIRECTED_WITHOUT_OWNER;
     public static final ForgeConfigSpec.BooleanValue ENABLE_AUTONOMOUS_HOME;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_AUTONOMOUS_FISHING;
     public static final ForgeConfigSpec.IntValue FREE_WILL_AFTER_SECONDS;
     public static final ForgeConfigSpec.IntValue FREE_WILL_RADIUS;
     public static final ForgeConfigSpec.IntValue FOOD_DRAIN_INTERVAL;
@@ -60,6 +61,8 @@ public final class OrstedConfig {
                 .define("selfDirectedWithoutOwner", true);
         ENABLE_AUTONOMOUS_HOME = BUILDER.comment("Разрешить активному Орстеду собирать материалы и строить собственный дом с кроватью, сундуком и верстаком.")
                 .define("enableAutonomousHome", true);
+        ENABLE_AUTONOMOUS_FISHING = BUILDER.comment("Разрешить активному Орстеду рыбачить удочкой и складывать улов в личный инвентарь.")
+                .define("enableAutonomousFishing", true);
         FREE_WILL_AFTER_SECONDS = BUILDER.comment("Через сколько секунд бездействия владельца Орстед может уйти по своим делам.")
                 .defineInRange("freeWillAfterSeconds", 45, 10, 600);
         FREE_WILL_RADIUS = BUILDER.comment("Максимальное удаление от владельца для самостоятельных дел, в блоках.")

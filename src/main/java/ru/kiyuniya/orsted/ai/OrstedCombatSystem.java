@@ -22,6 +22,8 @@ import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -174,6 +176,11 @@ public final class OrstedCombatSystem {
     }
 
     private void release() {
+        if (huntingFood && target instanceof Sheep sheep && !sheep.isAlive()
+                && sheep.getColor() == DyeColor.WHITE && orsted.level() instanceof ServerLevel level) {
+            // Обычная охота даёт и мясо, и шерсть: отдельные ножницы для первой кровати не обязательны.
+            Block.popResource(level, sheep.blockPosition(), new ItemStack(Items.WHITE_WOOL, 1));
+        }
         if (target != null || huntingFood) {
             orsted.getNavigation().stop();
             orsted.setPlayerLikeRunning(false);
@@ -325,7 +332,7 @@ public final class OrstedCombatSystem {
         if (entity == null || !entity.isAlive() || entity.isRemoved() || entity.level() != orsted.level()) return false;
         if (orsted.distanceToSqr(entity) > 24.0D * 24.0D) return false;
         if (huntingFood) {
-            return entity instanceof Animal && orsted.getFoodLevel() <= 16 && !orsted.hasFoodInInventory();
+            return entity instanceof Animal animal && isHuntable(animal) && wantsFood();
         }
         return isHostileTarget(entity);
     }
@@ -416,7 +423,17 @@ public final class OrstedCombatSystem {
 
     private boolean wantsFood() {
         return OrstedConfig.ENABLE_HUNGER.get() && OrstedConfig.ALLOW_HUNTING_ANIMALS.get()
-                && orsted.getFoodLevel() <= 12 && !orsted.hasFoodInInventory();
+                && (orsted.getFoodLevel() <= 14 || countStoredFood() < 6);
+    }
+
+    /** Считает не только сытость, но и запас сырой/готовой еды в личных слотах. */
+    private int countStoredFood() {
+        int count = 0;
+        for (int slot = 0; slot < orsted.getInventory().getSlots(); slot++) {
+            ItemStack stack = orsted.getInventory().getStackInSlot(slot);
+            if (stack.isEdible()) count += stack.getCount();
+        }
+        return count;
     }
 
     private LivingEntity findPrey(ServerLevel level) {
@@ -438,7 +455,8 @@ public final class OrstedCombatSystem {
 
     /** Подбирает и съедает еду с земли — выпавшую с добычи или оставленную игроками. */
     private boolean tickFoodLoot(ServerLevel level) {
-        if (!OrstedConfig.ENABLE_HUNGER.get() || orsted.getFoodLevel() > 14 || orsted.hasFoodInInventory()) {
+        // Подбирает мясо и рыбу в запас даже при полном голоде, но не переполняет инвентарь.
+        if (!OrstedConfig.ENABLE_HUNGER.get() || countStoredFood() >= 12) {
             lootTarget = null;
             return false;
         }

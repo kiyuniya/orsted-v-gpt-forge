@@ -51,11 +51,13 @@ public final class OrstedIndependentWorkGoal extends Goal {
     private boolean busy;
     private final OrstedHomesteadSystem homestead;
     private final OrstedHomeSystem homeSystem;
+    private final OrstedFishingSystem fishingSystem;
 
     public OrstedIndependentWorkGoal(OrstedEntity orsted) {
         this.orsted = orsted;
         this.homestead = new OrstedHomesteadSystem(orsted);
         this.homeSystem = new OrstedHomeSystem(orsted);
+        this.fishingSystem = new OrstedFishingSystem(orsted);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
     }
 
@@ -86,6 +88,10 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
         if (orsted.level().isClientSide || !(orsted.level() instanceof ServerLevel level)) return;
         localTicks++;
+        if (fishingSystem.tick(level)) {
+            busy = true;
+            return;
+        }
         if (homeSystem.tick(level)) {
             busy = true;
             return;
@@ -323,6 +329,7 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
         ItemStackHandler storage = orsted.getInventory();
         if (stack.is(Items.TORCH)) return countItem(storage, Items.TORCH) < 24;
+        if (stack.is(Items.FISHING_ROD)) return true;
         if (stack.is(Items.WHITE_WOOL)) return countItem(storage, Items.WHITE_WOOL) < 6;
         if (stack.is(Items.COBBLESTONE)) return countItem(storage, Items.COBBLESTONE) < 64;
         if (stack.is(Items.OAK_PLANKS)) return countItem(storage, Items.OAK_PLANKS) < 128;
@@ -554,11 +561,12 @@ public final class OrstedIndependentWorkGoal extends Goal {
         explorationTicks = 0;
         busy = false;
         homestead.cancel();
+        fishingSystem.cancel();
     }
 
     public boolean isBusy() {
         return busy || homestead.isActive() || targetItem != null || targetBlock != null || targetContainer != null
-                || (exploring && !orsted.getNavigation().isDone());
+                || fishingSystem.isActive() || (exploring && !orsted.getNavigation().isDone());
     }
 
     public void interruptForHit(int ticks) {
