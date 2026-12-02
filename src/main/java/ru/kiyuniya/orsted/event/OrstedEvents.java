@@ -1,6 +1,7 @@
 package ru.kiyuniya.orsted.event;
 
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -19,6 +20,7 @@ import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import net.minecraftforge.event.entity.item.ItemTossEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.PlayLevelSoundEvent;
+import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import ru.kiyuniya.orsted.OrstedMod;
@@ -300,6 +302,21 @@ public final class OrstedEvents {
                 observer.getEnvironmentBrain().onOwnerWorldAction(player, event.getPos(), false);
                 observer.getSocialBrain().onOwnerFocusedAt(Vec3.atCenterOf(event.getPos()));
                 observer.getSocialBrain().onSignal(OrstedSocialBrain.Signal.BLOCK_BREAK, 0.3D);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerChatAnswer(ServerChatEvent event) {
+        ServerPlayer player = event.getPlayer();
+        if (!(player.level() instanceof ServerLevel level)) return;
+
+        // Вопрос может быть виден всему чату, но ответ принимает только адресат.
+        AABB area = player.getBoundingBox().inflate(128.0D, 32.0D, 128.0D);
+        for (OrstedEntity observer : level.getEntitiesOfClass(OrstedEntity.class, area)) {
+            if (observer.getRecognition().onChatAnswer(player, event.getRawText())) {
+                event.setCanceled(true);
+                return;
             }
         }
     }
