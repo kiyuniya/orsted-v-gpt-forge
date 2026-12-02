@@ -50,10 +50,12 @@ public final class OrstedIndependentWorkGoal extends Goal {
     private int explorationTicks;
     private boolean busy;
     private final OrstedHomesteadSystem homestead;
+    private final OrstedHomeSystem homeSystem;
 
     public OrstedIndependentWorkGoal(OrstedEntity orsted) {
         this.orsted = orsted;
         this.homestead = new OrstedHomesteadSystem(orsted);
+        this.homeSystem = new OrstedHomeSystem(orsted);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
     }
 
@@ -84,6 +86,10 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
         if (orsted.level().isClientSide || !(orsted.level() instanceof ServerLevel level)) return;
         localTicks++;
+        if (homeSystem.tick(level)) {
+            busy = true;
+            return;
+        }
         if (exploring) {
             if (!orsted.getNavigation().isDone() && explorationTicks-- > 0) {
                 busy = true;
@@ -317,8 +323,9 @@ public final class OrstedIndependentWorkGoal extends Goal {
 
         ItemStackHandler storage = orsted.getInventory();
         if (stack.is(Items.TORCH)) return countItem(storage, Items.TORCH) < 24;
+        if (stack.is(Items.WHITE_WOOL)) return countItem(storage, Items.WHITE_WOOL) < 6;
         if (stack.is(Items.COBBLESTONE)) return countItem(storage, Items.COBBLESTONE) < 64;
-        if (stack.is(Items.OAK_PLANKS)) return countItem(storage, Items.OAK_PLANKS) < 64;
+        if (stack.is(Items.OAK_PLANKS)) return countItem(storage, Items.OAK_PLANKS) < 128;
         if (stack.is(Items.COAL) || stack.is(Items.CHARCOAL)) return countItem(storage, stack.getItem()) < 32;
         if (stack.is(Items.STICK)) return countItem(storage, Items.STICK) < 32;
         if (stack.is(Items.IRON_INGOT) || stack.is(Items.COPPER_INGOT)
@@ -393,8 +400,8 @@ public final class OrstedIndependentWorkGoal extends Goal {
         if (quietZone || OrstedContext.shouldStayQuiet(level, orsted.blockPosition())) return null;
 
         ItemStackHandler storage = orsted.getInventory();
-        boolean needWood = countItem(storage, Items.OAK_PLANKS) < 48
-                && countTag(storage, ItemTags.LOGS) < 16;
+        boolean needWood = countItem(storage, Items.OAK_PLANKS) < 128
+                && countTag(storage, ItemTags.LOGS) < 32;
         boolean hasPickaxe = hasPickaxe();
         boolean needStone = countItem(storage, Items.COBBLESTONE) < 48 && hasPickaxe;
         boolean needCoal = countItem(storage, Items.COAL) + countItem(storage, Items.CHARCOAL) < 32

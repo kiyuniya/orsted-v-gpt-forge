@@ -96,6 +96,9 @@ public class OrstedEntity extends TamableAnimal {
     private int foodLevel = MAX_FOOD;
     private float saturationLevel = 5.0F;
     private BlockPos bedSpawnPos = BlockPos.ZERO;
+    private BlockPos homePosition = BlockPos.ZERO;
+    private String homeDimension = "";
+    private boolean hasHome;
     private String bedSpawnDimension = "";
     private boolean hasBedSpawn;
     private Vec3 lastOwnerPosition;
@@ -172,6 +175,34 @@ public class OrstedEntity extends TamableAnimal {
     }
 
     /** Позиция сохранённой кровати, если она существует в текущем измерении. */
+    public boolean hasHome() {
+        return hasHome;
+    }
+
+    public BlockPos getHomePosition() {
+        if (!hasHome || !homeDimension.equals(level().dimension().location().toString())) return null;
+        return homePosition;
+    }
+
+    public void setHomePosition(BlockPos position) {
+        if (position == null) {
+            hasHome = false;
+            homePosition = BlockPos.ZERO;
+            homeDimension = "";
+            return;
+        }
+        homePosition = position.immutable();
+        homeDimension = level().dimension().location().toString();
+        hasHome = true;
+    }
+
+    /** Кровать, поставленная в собственном доме, становится его постоянной кроватью. */
+    public void setHomeBedPosition(BlockPos position) {
+        bedSpawnPos = position.immutable();
+        bedSpawnDimension = level().dimension().location().toString();
+        hasBedSpawn = true;
+    }
+
     public BlockPos getSavedBedPosition() {
         if (!hasBedSpawn || !bedSpawnDimension.equals(level().dimension().location().toString())) return null;
         if (!level().hasChunkAt(bedSpawnPos) || !level().getBlockState(bedSpawnPos).is(BlockTags.BEDS)) return null;
@@ -1311,6 +1342,11 @@ public class OrstedEntity extends TamableAnimal {
         tag.putFloat("OrstedSaturation", saturationLevel);
         tag.put("OrstedInventory", inventory.serializeNBT());
         tag.putBoolean("OrstedHasBedSpawn", hasBedSpawn);
+        tag.putBoolean("OrstedHasHome", hasHome);
+        if (hasHome) {
+            tag.putLong("OrstedHomePos", homePosition.asLong());
+            tag.putString("OrstedHomeDimension", homeDimension);
+        }
         tag.putInt("OrstedRespawnProtectionTicks", respawnProtectionTicks);
         tag.putByte("OrstedMode", (byte) getMode().getId());
         tag.put("OrstedSocial", socialBrain.save());
@@ -1333,6 +1369,11 @@ public class OrstedEntity extends TamableAnimal {
         }
         sanitizeWorkHands();
         hasBedSpawn = tag.getBoolean("OrstedHasBedSpawn");
+        hasHome = tag.getBoolean("OrstedHasHome");
+        if (hasHome) {
+            homePosition = BlockPos.of(tag.getLong("OrstedHomePos"));
+            homeDimension = tag.getString("OrstedHomeDimension");
+        }
         respawnProtectionTicks = Math.max(0, tag.getInt("OrstedRespawnProtectionTicks"));
         OrstedMode savedMode = tag.contains("OrstedMode")
                 ? OrstedMode.byId(Byte.toUnsignedInt(tag.getByte("OrstedMode")))
